@@ -135,8 +135,8 @@ function insert_group(int $wid, int $uid, array $cols): void
 {
     $names = implode(', ', array_keys($cols));
     $binds = implode(', ', array_map(fn($c) => ":$c", array_keys($cols)));
-    db()->prepare("INSERT INTO member_groups (user_id, wedding_id, updated_by, $names) VALUES (:uid, :wid, :uid, $binds)")
-        ->execute($cols + ['uid' => $uid, 'wid' => $wid]);
+    db()->prepare("INSERT INTO member_groups (user_id, wedding_id, updated_by, $names) VALUES (:uid, :wid, :ub, $binds)")
+        ->execute($cols + ['uid' => $uid, 'wid' => $wid, 'ub' => $uid]);
 }
 
 function update_group(int $wid, int $uid, int $id, array $cols): int

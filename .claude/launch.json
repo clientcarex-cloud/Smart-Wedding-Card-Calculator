@@ -17,7 +17,8 @@
       "name": "wedding-cards-test",
       "runtimeExecutable": "env",
       "runtimeArgs": [
-        "SWCC_DATA_DIR=/private/tmp/claude-501/-Users-fahadahmed-CCX-Dev-Weds-Card/115d349d-cef7-4a61-8100-a635eab2050f/scratchpad/testdata",
+        "SWCC_DATA_DIR=/private/tmp/claude-501/-Users-fahadahmed-CCX-Dev-Weds-Card/115d349d-cef7-4a61-8100-a635eab2050f/scratchpad/mysqltest/appdata",
+        "SWCC_CONFIG=/private/tmp/claude-501/-Users-fahadahmed-CCX-Dev-Weds-Card/115d349d-cef7-4a61-8100-a635eab2050f/scratchpad/mysqltest/appdata/test-config.php",
         "PHP_CLI_SERVER_WORKERS=4",
         "php",
         "-S",

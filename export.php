@@ -5,7 +5,7 @@ require __DIR__ . '/inc/bootstrap.php';
 $user = require_login();
 $w = wedding_for((int)($_GET['w'] ?? $_SESSION['wid'] ?? 0), (int)$user['id']);
 if (!$w) redirect('dashboard.php');
-$st = db()->prepare('SELECT * FROM member_groups WHERE wedding_id = ? ORDER BY name COLLATE NOCASE');
+$st = db()->prepare('SELECT * FROM member_groups WHERE wedding_id = ? ORDER BY name');
 $st->execute([$w['id']]);
 $groups = $st->fetchAll();
 

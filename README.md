@@ -15,21 +15,28 @@ Mobile-friendly PHP app to count wedding invitation cards and guests per functio
 - Table view, share summary, CSV export, print.
 
 ## Requirements
-PHP 8.1+ with `pdo_sqlite` (enabled on almost every host). No MySQL needed —
-data is stored in `data/wedding.sqlite`, created automatically.
+- PHP 8.1+ with `pdo_mysql` (enabled on almost every host)
+- MySQL 5.7+ or MariaDB 10.3+
 
-## Run locally
+## Deploy (cPanel / any host)
+1. **cPanel → MySQL Databases:** create a database and a user, then **add the user to the database
+   with All Privileges**.
+2. Upload all app files to `public_html` (or a subfolder).
+3. Open your site — you'll see **Database Setup**. Enter the database name, user and password
+   (host is usually `localhost`). The app creates its tables and you're done.
+   - If an old SQLite database from the earlier version is found, it is imported automatically.
+4. Use HTTPS so PINs are sent securely.
+
+**Updating later:** just upload the new files over the old ones (or replace the app folder).
+Your data lives in MySQL and is never touched by uploads.
+
+## Run locally (Mac)
 ```bash
+brew services start mariadb
+mariadb -u root -e "CREATE DATABASE wedding_cards CHARACTER SET utf8mb4; CREATE USER 'wedding'@'localhost' IDENTIFIED BY 'choose-a-password'; GRANT ALL ON wedding_cards.* TO 'wedding'@'localhost';"
 PHP_CLI_SERVER_WORKERS=4 php -S localhost:8080 router.php
 ```
-Open http://localhost:8080
-
-## Deploy (cPanel / any Apache host)
-1. Upload all files to `public_html` (or a subfolder).
-2. Make sure the `data/` folder is writable by PHP (chmod 775).
-3. `data/.htaccess` and `inc/.htaccess` block web access to the database and code.
-   On Nginx, add: `location ~ ^/(data|inc)/ { deny all; }`
-4. Use HTTPS so PINs are sent securely.
+Open http://localhost:8080 and complete Database Setup with those details.
 
 ## Security
 PINs are hashed (bcrypt), CSRF protection on every form, 5 wrong PINs lock the
@@ -40,36 +47,38 @@ Live sync uses lightweight polling of `api.php?a=sync` (every 1.5 s while live, 
 paused when the tab is hidden). It works on any shared host — no WebSocket server needed.
 The QR code is drawn in the browser with qrcodejs (loaded from cdnjs).
 
-## Where data is stored (safe across deploys) 🗄️
-The database is kept in a folder **next to** the app folder, not inside it:
+## Where data is stored 🗄️
+| What | Where | Touched by uploads? |
+|---|---|---|
+| All app data (users, lists, groups) | **MySQL database** | Never |
+| Database settings | `wedding-cards-config.php` **next to** the app folder (or `config.php` inside it if the parent folder isn't writable) | No (outside the app folder) |
+| Backups | `wedding-cards-data/backups/` next to the app folder | No |
 
 ```
-public_html/            ← app files (safe to replace on every deploy)
-wedding-cards-data/     ← database + backups (never touched by uploads)
+public_html/                ← app files (safe to replace on every deploy)
+wedding-cards-config.php    ← MySQL settings, written by setup
+wedding-cards-data/backups/ ← daily backups
 ```
 
-So you can delete and re-upload the whole app folder on each update without losing anything.
-Do **not** upload or delete `wedding-cards-data/`. Run `php tools/backup.php where` to see the exact path.
-If the parent folder is not writable, the app falls back to `data/` inside the app — in that case
-never overwrite `data/` when deploying. A database found in the old `data/` location is moved over automatically.
+Run `php tools/backup.php where` to see the exact locations. Setup is locked once settings exist;
+to change the database, delete the settings file and open the site again.
+If MySQL is ever unreachable, visitors see a friendly "your data is safe" page instead of an error.
 
 ## Backups 🛟
-Backups are automatic:
-
-- **Daily:** the first visit each day saves a full copy to `data/backups/` (no cron job needed).
-- **Before upgrades:** a copy is saved before the app changes the database structure.
+- **Daily:** the first visit each day saves a full compressed copy (`.sql.gz`) — no cron job needed.
 - **Kept for 14 days**, and the newest 5 are always kept.
-- The data folder (including backups) cannot be downloaded from the website.
+- Backups cannot be downloaded from the website.
 
 Manage backups from the command line (on your Mac, or SSH / cPanel Terminal on the host):
 
 ```bash
 php tools/backup.php            # back up right now
 php tools/backup.php list       # see all backups with user/group counts
-php tools/backup.php restore 3  # restore backup #3 (current data is backed up first)
+php tools/backup.php restore 3  # restore backup #3 (current data is backed up first, all-or-nothing)
+php tools/backup.php where      # show database, settings and backup locations
 ```
 
-Backups sit on the same disk as the app, so also download `wedding-cards-data/backups/`
-to another place from time to time, e.g. weekly from cPanel File Manager.
+Most hosts also back up MySQL themselves (cPanel → Backup), and you can export the database
+any time from **phpMyAdmin → Export**. Keep a copy somewhere else from time to time.
 
-Timezone for backup names is set in `inc/bootstrap.php` (`APP_TIMEZONE`, default Asia/Kolkata).
+Timezone is set in `inc/bootstrap.php` (`APP_TIMEZONE`, default Asia/Kolkata).
