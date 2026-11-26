@@ -5,274 +5,269 @@ require __DIR__ . '/inc/layout.php';
 
 $user = require_login();
 $uid  = (int)$user['id'];
+$own  = ensure_own_wedding($uid, $user['name']);
 
-/* ---------------- Actions (save / delete) ---------------- */
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    csrf_check();
-    $action = $_POST['action'] ?? '';
-    $isAjax = ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'fetch';
-    $after  = ($_POST['after'] ?? 'close') === 'next' ? 'next' : 'close';
-
-    $respond = function (bool $ok, string $msg) use ($isAjax, $after): never {
-        if ($isAjax) {
-            // Only queue a toast when the page is about to reload
-            if ($ok && $after === 'close') flash('ok', $msg);
-            header('Content-Type: application/json');
-            echo json_encode(['ok' => $ok, 'msg' => $msg]);
-            exit;
-        }
-        flash($ok ? 'ok' : 'err', $msg);
-        redirect('dashboard.php' . ($ok && $after === 'next' ? '?add=1' : ''));
-    };
-
-    if ($action === 'save') {
-        $id      = (int)($_POST['id'] ?? 0);
-        $name    = trim((string)($_POST['name'] ?? ''));
-        $members = max(0, min(100000, (int)($_POST['members'] ?? 0)));
-
-        if ($name === '' || mb_strlen($name) > 80) $respond(false, 'Please enter a group name.');
-        if ($members < 1)                          $respond(false, 'Members must be at least 1.');
-
-        $cols = ['name' => $name, 'members' => $members];
-        foreach (array_keys(EVENTS) as $k) {
-            $on    = !empty($_POST["{$k}_on"]) ? 1 : 0;
-            $count = $on ? max(0, min($members, (int)($_POST["{$k}_count"] ?? 0))) : 0;
-            $cols["{$k}_on"]    = $on;
-            $cols["{$k}_count"] = $count;
-        }
-
-        if ($id > 0) {
-            $set = implode(', ', array_map(fn($c) => "$c = :$c", array_keys($cols)));
-            db()->prepare("UPDATE member_groups SET $set, updated_at = CURRENT_TIMESTAMP WHERE id = :id AND user_id = :uid")
-                ->execute($cols + ['id' => $id, 'uid' => $uid]);
-            $respond(true, "“{$name}” updated");
-        }
-        $names = implode(', ', array_keys($cols));
-        $binds = implode(', ', array_map(fn($c) => ":$c", array_keys($cols)));
-        db()->prepare("INSERT INTO member_groups (user_id, $names) VALUES (:uid, $binds)")
-            ->execute($cols + ['uid' => $uid]);
-        $respond(true, "“{$name}” saved");
-    }
-
-    if ($action === 'delete') {
-        db()->prepare('DELETE FROM member_groups WHERE id = ? AND user_id = ?')
-            ->execute([(int)($_POST['id'] ?? 0), $uid]);
-        flash('ok', 'Group deleted');
-        redirect('dashboard.php');
-    }
-    redirect('dashboard.php');
+// Which list to open: ?w=ID → last opened → own list (or a joined list if own is still empty)
+$default = $own;
+$st = db()->prepare('SELECT COUNT(*) FROM member_groups WHERE wedding_id = ?');
+$st->execute([$own]);
+if (!(int)$st->fetchColumn()) {
+    $st = db()->prepare('SELECT wedding_id FROM wedding_members WHERE user_id = ? AND wedding_id <> ? ORDER BY joined_at DESC LIMIT 1');
+    $st->execute([$uid, $own]);
+    $default = (int)($st->fetchColumn() ?: $own);
 }
+$wid = (int)($_GET['w'] ?? $_SESSION['wid'] ?? $default);
+$w   = wedding_for($wid, $uid) ?? wedding_for($own, $uid);
+$wid = (int)$w['id'];
+$_SESSION['wid'] = $wid;
 
-/* ---------------- Data + card calculations ---------------- */
-$st = db()->prepare('SELECT * FROM member_groups WHERE user_id = ? ORDER BY created_at DESC, id DESC');
-$st->execute([$uid]);
-$groups = $st->fetchAll();
+// All lists this user belongs to (for the switcher)
+$st = db()->prepare('SELECT w.id, w.name, w.owner_id, m.role FROM wedding_members m JOIN weddings w ON w.id = m.wedding_id
+                     WHERE m.user_id = ? ORDER BY (w.owner_id = ?) DESC, w.name');
+$st->execute([$uid, $uid]);
+$lists = $st->fetchAll();
 
-$totalCards   = count($groups);            // each member group = 1 card
-$totalMembers = array_sum(array_column($groups, 'members'));
-$stats = [];
-foreach (array_keys(EVENTS) as $k) {
-    $stats[$k] = [
-        'cards'  => count(array_filter($groups, fn($g) => (int)$g["{$k}_on"] === 1)),
-        'guests' => array_sum(array_map(fn($g) => (int)$g["{$k}_count"], $groups)),
-    ];
-}
+$events = [];
+foreach (EVENTS as $k => [$label, $emoji, $cls]) $events[] = ['key' => $k, 'label' => $label, 'emoji' => $emoji, 'cls' => $cls];
 
-$summary = "💌 Wedding Cards Summary\n\n"
-         . "💳 Total Cards: $totalCards\n"
-         . "👥 Total Members: $totalMembers\n\n";
-foreach (EVENTS as $k => [$label, $emoji]) {
-    $summary .= "$emoji $label: {$stats[$k]['cards']} cards · {$stats[$k]['guests']} guests\n";
-}
+$boot = [
+    'wid'    => $wid,
+    'me'     => ['id' => $uid, 'name' => $user['name']],
+    'csrf'   => csrf_token(),
+    'events' => $events,
+];
 
-page_head('Dashboard · ' . APP_NAME, 'app-page');
+page_head($w['name'] . ' · ' . APP_NAME, 'app-page');
 ?>
 <?= flash_html() ?>
 
 <header class="topbar">
-  <div class="topbar-left">
-    <div class="avatar"><?= e(mb_strtoupper(mb_substr($user['name'], 0, 1))) ?></div>
-    <div class="uname"><?= e($user['name']) ?></div>
-  </div>
-  <form method="post" action="logout.php">
-    <?= csrf_field() ?>
-    <button class="icon-btn" title="Logout" aria-label="Logout">🚪</button>
-  </form>
+  <button class="wsel" data-open="menu" aria-label="Open menu">
+    <span class="avatar"><?= e(mb_strtoupper(mb_substr($user['name'], 0, 1))) ?></span>
+    <span class="wsel-text"><b id="wedName"><?= e($w['name']) ?></b><small id="wedRole"></small></span>
+    <span class="caret">▾</span>
+  </button>
+  <span class="live-pill" id="livePill" hidden>🔴 LIVE <span id="liveWatch"></span></span>
+  <button class="icon-btn" data-open="menu" aria-label="Menu">☰</button>
 </header>
 
+<div class="live-bar" id="liveBar" hidden>
+  <span class="dot"></span>
+  <span id="liveText"></span>
+</div>
+
 <main class="app">
-  <!-- Total cards -->
   <section class="hero">
     <div>
       <div class="hero-label">💌 Total Cards</div>
-      <div class="hero-num" data-count="<?= $totalCards ?>"><?= $totalCards ?></div>
+      <div class="hero-num" id="sCards">0</div>
     </div>
-    <div class="hero-side">
-      <div><b><?= $totalMembers ?></b><small>👥 Members</small></div>
-    </div>
+    <div class="hero-side"><b id="sMembers">0</b><small>👥 Members</small></div>
     <div class="hero-note">1 member group = 1 card</div>
   </section>
 
-  <!-- Per-function totals -->
-  <section class="events-grid">
-    <?php foreach (EVENTS as $k => [$label, $emoji, $cls]): ?>
-      <article class="ev-tile <?= $cls ?>">
-        <div class="ev-head"><span><?= $emoji ?></span><?= e($label) ?></div>
-        <div class="ev-nums">
-          <b><?= $stats[$k]['cards'] ?></b><small>cards</small>
-          <b><?= $stats[$k]['guests'] ?></b><small>guests</small>
-        </div>
-      </article>
-    <?php endforeach; ?>
+  <section class="events-grid" id="evTiles"></section>
+
+  <section class="toolbar">
+    <label class="search">
+      <span>🔍</span>
+      <input type="search" id="search" placeholder="Search groups" autocomplete="off">
+    </label>
+    <select id="sort" class="sort" aria-label="Sort">
+      <option value="new">🆕 Newest</option>
+      <option value="az">🔤 A–Z</option>
+      <option value="big">👥 Biggest</option>
+    </select>
   </section>
 
-  <?php if (!$groups): ?>
-    <section class="empty">
-      <div class="empty-icon">🎊</div>
-      <h2>No groups yet</h2>
-      <p>Tap ➕ to add your first member group.</p>
-      <button class="btn btn-primary" data-open-form>➕ Add Group</button>
-    </section>
-  <?php else: ?>
-    <section class="toolbar">
-      <label class="search">
-        <span>🔍</span>
-        <input type="search" id="search" placeholder="Search" autocomplete="off">
-      </label>
-      <div class="view-toggle">
-        <button class="vt active" data-view="cards" aria-label="Card view" title="Cards">🗂️</button>
-        <button class="vt" data-view="table" aria-label="Table view" title="Table">📑</button>
-      </div>
-      <button class="icon-btn sm" id="shareBtn" data-summary="<?= e($summary) ?>" title="Share" aria-label="Share summary">📤</button>
-      <a class="icon-btn sm" href="export.php" title="Export CSV" aria-label="Export CSV">📄</a>
-    </section>
+  <div class="filters" id="filters"></div>
 
-    <!-- Card view -->
-    <section class="group-list" id="view-cards">
-      <?php foreach ($groups as $g):
-          $json = ['id' => (int)$g['id'], 'name' => $g['name'], 'members' => (int)$g['members']];
-          foreach (array_keys(EVENTS) as $k) {
-              $json["{$k}_on"]    = (int)$g["{$k}_on"];
-              $json["{$k}_count"] = (int)$g["{$k}_count"];
-          } ?>
-        <article class="group-card" data-name="<?= e(mb_strtolower($g['name'])) ?>">
-          <div class="gc-top">
-            <div class="gc-title">
-              <h3><?= e($g['name']) ?></h3>
-              <small>👥 <?= (int)$g['members'] ?></small>
-            </div>
-            <div class="gc-actions">
-              <button class="icon-btn xs" data-edit='<?= e(json_encode($json)) ?>' aria-label="Edit">✏️</button>
-              <form method="post" data-confirm="Delete “<?= e($g['name']) ?>”?">
-                <?= csrf_field() ?>
-                <input type="hidden" name="action" value="delete">
-                <input type="hidden" name="id" value="<?= (int)$g['id'] ?>">
-                <button class="icon-btn xs" aria-label="Delete">🗑️</button>
-              </form>
-            </div>
-          </div>
-          <div class="gc-events">
-            <?php foreach (EVENTS as $k => [$label, $emoji, $cls]):
-                $on = (int)$g["{$k}_on"] === 1; ?>
-              <div class="ev-chip <?= $on ? $cls : 'off' ?>" title="<?= e($label) ?>">
-                <span><?= $emoji ?> <?= e($label) ?></span>
-                <b><?= $on ? 'Yes (' . (int)$g["{$k}_count"] . ')' : 'No' ?></b>
-              </div>
-            <?php endforeach; ?>
-          </div>
-        </article>
-      <?php endforeach; ?>
-    </section>
+  <div class="list-head">
+    <span id="countText"></span>
+    <span class="legend" id="legend"></span>
+  </div>
 
-    <!-- Table view -->
-    <section class="table-wrap" id="view-table" hidden>
-      <table class="gtable">
-        <thead>
-          <tr>
-            <th>Member Group Name</th>
-            <th>Members</th>
-            <?php foreach (EVENTS as [$label, $emoji]): ?><th><?= $emoji ?> <?= e($label) ?></th><?php endforeach; ?>
-          </tr>
-        </thead>
-        <tbody>
-          <?php foreach ($groups as $g): ?>
-            <tr data-name="<?= e(mb_strtolower($g['name'])) ?>">
-              <td><b><?= e($g['name']) ?></b></td>
-              <td><?= (int)$g['members'] ?></td>
-              <?php foreach (array_keys(EVENTS) as $k): ?>
-                <td class="<?= $g["{$k}_on"] ? 'yes' : 'no' ?>"><?= $g["{$k}_on"] ? 'Yes (' . (int)$g["{$k}_count"] . ')' : 'No' ?></td>
-              <?php endforeach; ?>
-            </tr>
-          <?php endforeach; ?>
-        </tbody>
-        <tfoot>
-          <tr>
-            <td>💳 <?= $totalCards ?> Cards</td>
-            <td><?= $totalMembers ?></td>
-            <?php foreach (array_keys(EVENTS) as $k): ?>
-              <td><?= $stats[$k]['cards'] ?> cards<br><small><?= $stats[$k]['guests'] ?> guests</small></td>
-            <?php endforeach; ?>
-          </tr>
-        </tfoot>
-      </table>
-    </section>
+  <div class="bulk-top" id="bulkTop" hidden>
+    <button class="chip" id="selAll">☑️ Select all shown</button>
+    <button class="chip" id="selNone">Clear</button>
+  </div>
 
-    <p class="no-results" id="noResults" hidden>No groups found</p>
-  <?php endif; ?>
+  <section class="glist" id="list"></section>
+  <button class="btn btn-soft btn-block" id="more" hidden>Show more</button>
+
+  <section class="table-wrap" id="tableView" hidden></section>
+
+  <section class="empty" id="empty" hidden>
+    <div class="empty-icon">🎊</div>
+    <h2>No groups yet</h2>
+    <p class="host-only">Add one by one, or paste your whole list at once.</p>
+    <p class="viewer-only">The host hasn't added any groups yet. Changes will appear here live.</p>
+    <div class="empty-btns host-only">
+      <button class="btn btn-primary" data-add>➕ Add Group</button>
+      <button class="btn btn-soft" data-open="bulk">📋 Paste List</button>
+    </div>
+  </section>
 </main>
 
-<button class="fab" data-open-form aria-label="Add group">➕</button>
+<!-- Host action bar -->
+<div class="dock host-only" id="dock">
+  <button class="dock-btn" id="selectBtn">☑️<small>Select</small></button>
+  <button class="dock-btn" data-open="bulk">📋<small>Paste</small></button>
+  <button class="fab" data-add aria-label="Add group">➕</button>
+  <button class="dock-btn" data-open="invite">📲<small>Invite</small></button>
+  <button class="dock-btn" id="liveBtn">🔴<small>Go Live</small></button>
+</div>
 
-<!-- Add / Edit group -->
-<div class="sheet-backdrop" id="sheet" hidden <?= isset($_GET['add']) ? 'data-autoopen' : '' ?>>
-  <form class="sheet" method="post" id="groupForm" novalidate>
+<!-- Selection action bar -->
+<div class="selbar" id="selbar" hidden>
+  <span id="selCount">0 selected</span>
+  <button class="btn btn-soft" data-open="bulkEdit">🎉 Functions</button>
+  <button class="btn btn-danger" id="selDelete">🗑️</button>
+  <button class="icon-btn xs" id="selClose" aria-label="Done">✖️</button>
+</div>
+
+<!-- ============ Add / Edit group ============ -->
+<div class="sheet-backdrop" data-sheet="group" hidden>
+  <form class="sheet" id="groupForm" novalidate>
     <div class="sheet-head">
-      <h2 id="sheetTitle">New Group</h2>
-      <button type="button" class="icon-btn xs" data-close-form aria-label="Close">✖️</button>
+      <h2 id="gTitle">New Group</h2>
+      <div class="head-actions">
+        <button type="button" class="icon-btn xs" id="gDelete" aria-label="Delete group" hidden>🗑️</button>
+        <button type="button" class="icon-btn xs" data-close aria-label="Close">✖️</button>
+      </div>
     </div>
-
-    <?= csrf_field() ?>
-    <input type="hidden" name="action" value="save">
-    <input type="hidden" name="id" id="f_id" value="0">
-
+    <input type="hidden" id="f_id" value="0">
     <label class="field">
       <span class="field-icon">🏷️</span>
-      <input type="text" name="name" id="f_name" placeholder="Group name" maxlength="80" required enterkeyhint="done" autocomplete="off">
+      <input type="text" id="f_name" placeholder="Group name" maxlength="80" required enterkeyhint="done" autocomplete="off">
     </label>
-
+    <div class="dup" id="dupWarn" hidden>⚠️ A group with this name already exists</div>
     <div class="row">
       <div class="row-name"><span>👥</span>Members</div>
       <div class="stepper" data-stepper>
         <button type="button" data-step="-1" aria-label="Less">−</button>
-        <input type="number" name="members" id="f_members" value="1" min="1" max="100000" inputmode="numeric" aria-label="Members">
+        <input type="number" id="f_members" value="1" min="1" max="100000" inputmode="numeric" aria-label="Members">
         <button type="button" data-step="1" aria-label="More">+</button>
       </div>
     </div>
-
-    <?php foreach (EVENTS as $k => [$label, $emoji, $cls]): ?>
-      <div class="row ev-row <?= $cls ?>" data-event="<?= $k ?>">
-        <label class="row-name ev-toggle">
-          <span class="switch">
-            <input type="checkbox" name="<?= $k ?>_on" value="1" id="f_<?= $k ?>_on">
-            <span class="slider"></span>
-          </span>
-          <span><?= $emoji ?></span><?= e($label) ?>
-        </label>
-        <div class="stepper" data-stepper>
-          <button type="button" data-step="-1" aria-label="Less">−</button>
-          <input type="number" name="<?= $k ?>_count" id="f_<?= $k ?>_count" value="0" min="0" inputmode="numeric" aria-label="<?= e($label) ?> guests">
-          <button type="button" data-step="1" aria-label="More">+</button>
-        </div>
-      </div>
-    <?php endforeach; ?>
-
-    <div class="form-msg" id="formMsg" role="status"></div>
-
-    <div class="sheet-btns">
-      <button class="btn btn-soft" type="submit" name="after" value="next" id="btnNext">➕ Save &amp; Next</button>
-      <button class="btn btn-primary" type="submit" name="after" value="close" id="btnClose">✔️ Save &amp; Close</button>
+    <div id="evRows"></div>
+    <div class="form-msg" id="gMsg" role="status"></div>
+    <div class="sheet-btns" id="gBtns">
+      <button class="btn btn-soft" type="submit" value="next" id="btnNext">➕ Save &amp; Next</button>
+      <button class="btn btn-primary" type="submit" value="close" id="btnClose">✔️ Save &amp; Close</button>
     </div>
+    <button type="button" class="link-btn" data-open="bulk" id="gBulkLink">📋 Have a long list? Paste many at once</button>
   </form>
 </div>
 
-<?php page_foot();
+<!-- ============ Paste many / CSV import ============ -->
+<div class="sheet-backdrop" data-sheet="bulk" hidden>
+  <form class="sheet" id="bulkForm" novalidate>
+    <div class="sheet-head">
+      <h2>📋 Add Many Groups</h2>
+      <button type="button" class="icon-btn xs" data-close aria-label="Close">✖️</button>
+    </div>
+    <p class="hint">One group per line: <b>Name, Members</b><br>
+      or full: <b>Name, Members, Manja, Sanchak, Shadi, Valima</b><br>
+      <span class="muted">e.g. <code>Fahad Friends, 20, 0, 5, 10, 20</code> · use <code>no</code> or <code>-</code> for No</span></p>
+    <textarea id="bulkText" rows="7" placeholder="Fahad Friends, 20&#10;Ayesha Family, 12&#10;Office Team, 35, no, 10, 35, 35"></textarea>
+    <div class="bulk-row">
+      <label class="chip file-chip">📄 Load CSV<input type="file" id="bulkFile" accept=".csv,.txt,text/csv,text/plain" hidden></label>
+      <span class="muted" id="bulkCount">0 lines</span>
+    </div>
+    <div class="sub-lbl">When only Name, Members given — invite everyone to:</div>
+    <div class="defaults" id="bulkDefaults"></div>
+    <div class="sub-lbl">If a name already exists:</div>
+    <div class="seg" id="bulkExisting">
+      <label><input type="radio" name="existing" value="update" checked><span>Update it</span></label>
+      <label><input type="radio" name="existing" value="skip"><span>Skip it</span></label>
+    </div>
+    <div class="form-msg" id="bulkMsg" role="status"></div>
+    <button class="btn btn-primary btn-block" type="submit" id="bulkSave">⬆️ Add Groups</button>
+  </form>
+</div>
+
+<!-- ============ Bulk function change for selected ============ -->
+<div class="sheet-backdrop" data-sheet="bulkEdit" hidden>
+  <form class="sheet" id="bulkEditForm">
+    <div class="sheet-head">
+      <h2 id="beTitle">Change functions</h2>
+      <button type="button" class="icon-btn xs" data-close aria-label="Close">✖️</button>
+    </div>
+    <div id="beRows"></div>
+    <div class="form-msg" id="beMsg" role="status"></div>
+    <button class="btn btn-primary btn-block" type="submit">✔️ Apply</button>
+  </form>
+</div>
+
+<!-- ============ Invite (QR) ============ -->
+<div class="sheet-backdrop" data-sheet="invite" hidden>
+  <div class="sheet center">
+    <div class="sheet-head">
+      <h2>📲 Invite Members</h2>
+      <button type="button" class="icon-btn xs" data-close aria-label="Close">✖️</button>
+    </div>
+    <p class="hint">Ask them to scan with their phone camera. They login or register, then join <b id="invName"></b> automatically.</p>
+    <div class="qr-box"><div id="qr"></div></div>
+    <div class="inv-link" id="invLink"></div>
+    <div class="sheet-btns">
+      <button class="btn btn-soft" id="invCopy">📋 Copy Link</button>
+      <button class="btn btn-primary" id="invShare">📤 Share</button>
+    </div>
+    <p class="muted small">New members join as 👀 viewers. Make them ⭐ hosts from Members.</p>
+    <button class="link-btn owner-only" id="invReset">🔄 Reset QR (old QR stops working)</button>
+  </div>
+</div>
+
+<!-- ============ Members ============ -->
+<div class="sheet-backdrop" data-sheet="members" hidden>
+  <div class="sheet">
+    <div class="sheet-head">
+      <h2>👥 Members</h2>
+      <button type="button" class="icon-btn xs" data-close aria-label="Close">✖️</button>
+    </div>
+    <div class="mlist" id="mlist"></div>
+    <p class="muted small">⭐ Hosts can add &amp; edit groups and go live. 👀 Viewers watch changes live.</p>
+  </div>
+</div>
+
+<!-- ============ Menu ============ -->
+<div class="sheet-backdrop" data-sheet="menu" hidden>
+  <div class="sheet">
+    <div class="sheet-head">
+      <h2>☰ Menu</h2>
+      <button type="button" class="icon-btn xs" data-close aria-label="Close">✖️</button>
+    </div>
+    <div class="sub-lbl">My lists</div>
+    <div class="lists">
+      <?php foreach ($lists as $l):
+          $role = (int)$l['owner_id'] === $uid ? '👑 Owner' : ($l['role'] === 'host' ? '⭐ Host' : '👀 Viewer'); ?>
+        <a class="list-item <?= (int)$l['id'] === $wid ? 'active' : '' ?>" href="dashboard.php?w=<?= (int)$l['id'] ?>">
+          <span>💌</span><b><?= e($l['name']) ?></b><small><?= $role ?></small>
+        </a>
+      <?php endforeach; ?>
+    </div>
+    <div class="menu-grid">
+      <button class="menu-btn host-only" data-open="invite">📲<span>Invite (QR)</span></button>
+      <button class="menu-btn" data-open="members">👥<span>Members</span></button>
+      <button class="menu-btn" id="viewToggle">📑<span>Table view</span></button>
+      <button class="menu-btn" id="shareBtn">📤<span>Share summary</span></button>
+      <a class="menu-btn" href="export.php?w=<?= $wid ?>">📄<span>Export CSV</span></a>
+      <button class="menu-btn" onclick="window.print()">🖨️<span>Print</span></button>
+      <button class="menu-btn owner-only" id="renameBtn">✏️<span>Rename list</span></button>
+      <button class="menu-btn not-owner" id="leaveBtn">🚪<span>Leave list</span></button>
+    </div>
+    <form method="post" action="logout.php" class="logout">
+      <?= csrf_field() ?>
+      <button class="btn btn-soft btn-block">🔓 Logout (<?= e($user['name']) ?>)</button>
+    </form>
+  </div>
+</div>
+
+<div class="toast-live" id="toast" hidden></div>
+
+<script>window.BOOT = <?= json_encode($boot, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="assets/dashboard.js?v=3"></script>
+</body>
+</html>

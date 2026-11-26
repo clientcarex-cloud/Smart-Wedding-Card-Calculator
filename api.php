@@ -1,0 +1,332 @@
+<?php
+declare(strict_types=1);
+require __DIR__ . '/inc/bootstrap.php';
+
+/* ------------------------------------------------------------------
+ *  JSON API used by the dashboard.
+ *  GET  ?a=sync&w=ID&v=VERSION   → live sync (returns full state only when changed)
+ *  POST ?a=<action>&w=ID          → edits (header X-CSRF required)
+ * ------------------------------------------------------------------ */
+
+header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store');
+
+function out(array $data, int $code = 200): never
+{
+    http_response_code($code);
+    echo json_encode($data, JSON_UNESCAPED_UNICODE);
+    exit;
+}
+function fail(string $msg, int $code = 400): never { out(['ok' => false, 'msg' => $msg], $code); }
+
+$user = current_user();
+if (!$user) fail('Please login again.', 401);
+$uid = (int)$user['id'];
+
+$a   = (string)($_GET['a'] ?? '');
+$wid = (int)($_GET['w'] ?? 0);
+$w   = wedding_for($wid, $uid);
+if (!$w) fail('You are not a member of this list.', 403);
+
+const LIVE_TIMEOUT = 45;   // live ends if the host disappears this long
+const ONLINE_WINDOW = 12;  // seconds a member counts as "watching"
+
+/* ================================================================
+ *  SYNC (polling)
+ * ================================================================ */
+if ($a === 'sync') {
+    session_write_close(); // don't block other requests from this browser
+    $now = time();
+
+    // presence (throttled)
+    db()->prepare('UPDATE wedding_members SET last_seen = ? WHERE wedding_id = ? AND user_id = ? AND last_seen < ?')
+        ->execute([$now, $wid, $uid, $now - 5]);
+
+    // end a live session whose host went away
+    if ($w['live_by']) {
+        $st = db()->prepare('SELECT last_seen FROM wedding_members WHERE wedding_id = ? AND user_id = ?');
+        $st->execute([$wid, $w['live_by']]);
+        if ((int)$st->fetchColumn() < $now - LIVE_TIMEOUT) {
+            db()->prepare('UPDATE weddings SET live_by = NULL, live_since = 0, version = version + 1, last_action = ? WHERE id = ?')
+                ->execute(['Live ended', $wid]);
+            $w = wedding_for($wid, $uid);
+        }
+    }
+
+    $st = db()->prepare('SELECT COUNT(*) FROM wedding_members WHERE wedding_id = ? AND last_seen >= ?');
+    $st->execute([$wid, $now - ONLINE_WINDOW]);
+    $watching = (int)$st->fetchColumn();
+
+    $live = null;
+    if ($w['live_by']) {
+        $st = db()->prepare('SELECT name FROM users WHERE id = ?');
+        $st->execute([$w['live_by']]);
+        $live = ['by' => (int)$w['live_by'], 'name' => (string)$st->fetchColumn(), 'since' => (int)$w['live_since']];
+    }
+
+    $light = ['ok' => true, 'v' => (int)$w['version'], 'live' => $live, 'watching' => $watching, 'action' => $w['last_action']];
+    if ((int)($_GET['v'] ?? 0) === (int)$w['version']) out($light + ['same' => true]);
+
+    // full state
+    $st = db()->prepare('SELECT g.*, u.name AS by_name FROM member_groups g LEFT JOIN users u ON u.id = g.updated_by
+                         WHERE g.wedding_id = ? ORDER BY g.id DESC');
+    $st->execute([$wid]);
+    $groups = [];
+    foreach ($st as $g) {
+        $row = ['id' => (int)$g['id'], 'name' => $g['name'], 'members' => (int)$g['members'],
+                'u' => $g['updated_at'], 'by' => (string)$g['by_name']];
+        foreach (array_keys(EVENTS) as $k) {
+            $row["{$k}_on"]    = (int)$g["{$k}_on"];
+            $row["{$k}_count"] = (int)$g["{$k}_count"];
+        }
+        $groups[] = $row;
+    }
+
+    $st = db()->prepare('SELECT u.id, u.name, m.role, m.last_seen FROM wedding_members m JOIN users u ON u.id = m.user_id
+                         WHERE m.wedding_id = ? ORDER BY (u.id = ?) DESC, m.role = \'host\' DESC, u.name');
+    $st->execute([$wid, $w['owner_id']]);
+    $members = array_map(fn($m) => [
+        'id' => (int)$m['id'], 'name' => $m['name'],
+        'role' => (int)$m['id'] === (int)$w['owner_id'] ? 'owner' : $m['role'],
+        'online' => (int)$m['last_seen'] >= $now - ONLINE_WINDOW,
+    ], $st->fetchAll());
+
+    out($light + [
+        'wedding' => [
+            'id' => $wid, 'name' => $w['name'], 'owner' => $w['owner_name'],
+            'is_owner' => $w['is_owner'], 'can_edit' => $w['can_edit'],
+            'invite' => $w['can_edit'] ? base_url() . '/join.php?code=' . $w['invite_code'] : null,
+        ],
+        'groups'  => $groups,
+        'members' => $members,
+    ]);
+}
+
+/* ================================================================
+ *  WRITE ACTIONS
+ * ================================================================ */
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('Bad request', 405);
+if (!hash_equals($_SESSION['csrf'] ?? '', (string)($_SERVER['HTTP_X_CSRF'] ?? ''))) fail('Session expired, please reload.', 419);
+session_write_close();
+
+$in = json_decode((string)file_get_contents('php://input'), true) ?: [];
+$me = $user['name'];
+
+$requireEdit  = function () use ($w) { if (!$w['can_edit']) fail('Only hosts can make changes.', 403); };
+$requireOwner = function () use ($w) { if (!$w['is_owner']) fail('Only the owner can do this.', 403); };
+
+/** Turn incoming group data into clean DB columns. */
+function group_cols(array $g): array
+{
+    $name    = trim((string)($g['name'] ?? ''));
+    $members = max(0, min(100000, (int)($g['members'] ?? 0)));
+    if ($name === '' || mb_strlen($name) > 80) fail('Please enter a group name (max 80 characters).');
+    if ($members < 1) fail('Members must be at least 1.');
+    $cols = ['name' => $name, 'members' => $members];
+    foreach (array_keys(EVENTS) as $k) {
+        $on = !empty($g["{$k}_on"]) ? 1 : 0;
+        $cols["{$k}_on"]    = $on;
+        $cols["{$k}_count"] = $on ? max(0, min($members, (int)($g["{$k}_count"] ?? 0))) : 0;
+    }
+    return $cols;
+}
+
+function insert_group(int $wid, int $uid, array $cols): void
+{
+    $names = implode(', ', array_keys($cols));
+    $binds = implode(', ', array_map(fn($c) => ":$c", array_keys($cols)));
+    db()->prepare("INSERT INTO member_groups (user_id, wedding_id, updated_by, $names) VALUES (:uid, :wid, :uid, $binds)")
+        ->execute($cols + ['uid' => $uid, 'wid' => $wid]);
+}
+
+function update_group(int $wid, int $uid, int $id, array $cols): int
+{
+    $set = implode(', ', array_map(fn($c) => "$c = :$c", array_keys($cols)));
+    $st = db()->prepare("UPDATE member_groups SET $set, updated_by = :uid, updated_at = CURRENT_TIMESTAMP WHERE id = :id AND wedding_id = :wid");
+    $st->execute($cols + ['uid' => $uid, 'id' => $id, 'wid' => $wid]);
+    return $st->rowCount();
+}
+
+/** "Yes (5)", "5", "yes", "all", "no", "-", "" → [on, count] */
+function parse_event(string $v, int $members): array
+{
+    $v = strtolower(trim($v));
+    if ($v === '' || in_array($v, ['no', 'n', '-', '–', 'x', 'none'], true)) return [0, 0];
+    if (preg_match('/(\d+)/', $v, $m)) return [1, min($members, (int)$m[1])];
+    if (in_array($v, ['yes', 'y', 'all', 'ok', '✓', '✔'], true)) return [1, $members];
+    return [0, 0];
+}
+
+$pdo = db();
+
+switch ($a) {
+    case 'save': {
+        $requireEdit();
+        $cols = group_cols($in);
+        $id = (int)($in['id'] ?? 0);
+        if ($id > 0) {
+            if (!update_group($wid, $uid, $id, $cols)) fail('This group no longer exists.');
+            touch_wedding($wid, "$me updated “{$cols['name']}”");
+        } else {
+            insert_group($wid, $uid, $cols);
+            touch_wedding($wid, "$me added “{$cols['name']}”");
+        }
+        out(['ok' => true, 'msg' => "“{$cols['name']}” saved"]);
+    }
+
+    case 'delete': {
+        $requireEdit();
+        $ids = array_values(array_filter(array_map('intval', (array)($in['ids'] ?? [])), fn($i) => $i > 0));
+        if (!$ids) fail('Nothing selected.');
+        $pdo->beginTransaction();
+        $st = $pdo->prepare('DELETE FROM member_groups WHERE id = ? AND wedding_id = ?');
+        $n = 0;
+        foreach ($ids as $id) { $st->execute([$id, $wid]); $n += $st->rowCount(); }
+        touch_wedding($wid, $n === 1 ? "$me deleted a group" : "$me deleted $n groups");
+        $pdo->commit();
+        out(['ok' => true, 'msg' => $n === 1 ? 'Group deleted' : "$n groups deleted"]);
+    }
+
+    /* Change functions for many groups at once: changes = {manja: 'all'|'none', ...} */
+    case 'bulk_update': {
+        $requireEdit();
+        $ids = array_values(array_filter(array_map('intval', (array)($in['ids'] ?? []))));
+        $changes = array_intersect_key((array)($in['changes'] ?? []), EVENTS);
+        if (!$ids || !$changes) fail('Nothing to change.');
+        $set = [];
+        foreach ($changes as $k => $mode) {
+            if ($mode === 'all')  $set[] = "{$k}_on = 1, {$k}_count = members";
+            if ($mode === 'none') $set[] = "{$k}_on = 0, {$k}_count = 0";
+        }
+        if (!$set) fail('Nothing to change.');
+        $pdo->beginTransaction();
+        $st = $pdo->prepare('UPDATE member_groups SET ' . implode(', ', $set) . ', updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND wedding_id = ?');
+        $n = 0;
+        foreach ($ids as $id) { $st->execute([$uid, $id, $wid]); $n += $st->rowCount(); }
+        touch_wedding($wid, "$me updated $n groups");
+        $pdo->commit();
+        out(['ok' => true, 'msg' => "$n groups updated"]);
+    }
+
+    /* Paste / CSV import. One group per line:  Name, Members, Manja, Sanchak, Shadi, Valima */
+    case 'import': {
+        $requireEdit();
+        $lines = preg_split('/\r\n|\r|\n/', (string)($in['text'] ?? ''));
+        if (count($lines) > 3000) fail('Please import at most 3000 lines at a time.');
+        $defaults   = array_intersect_key((array)($in['defaults'] ?? []), EVENTS);
+        $onExisting = ($in['existing'] ?? 'update') === 'skip' ? 'skip' : 'update';
+
+        $existing = [];
+        $st = $pdo->prepare('SELECT id, name FROM member_groups WHERE wedding_id = ?');
+        $st->execute([$wid]);
+        foreach ($st as $r) $existing[mb_strtolower(trim($r['name']))] = (int)$r['id'];
+
+        $added = $updated = $skipped = 0;
+        $pdo->beginTransaction();
+        foreach ($lines as $line) {
+            $line = trim(preg_replace('/^\xEF\xBB\xBF/', '', $line));
+            if ($line === '') continue;
+            $f = str_contains($line, '|') ? explode('|', $line)
+               : (str_contains($line, "\t") ? explode("\t", $line) : str_getcsv($line, ',', '"', ''));
+            $f = array_map('trim', $f);
+
+            $name = ltrim($f[0] ?? '', "'");
+            $membersRaw = $f[1] ?? '';
+            // skip header / total rows and junk
+            if ($name === '' || mb_strlen($name) > 80 || strtoupper($name) === 'TOTAL'
+                || ($membersRaw !== '' && !preg_match('/^\d+$/', $membersRaw))) { $skipped++; continue; }
+
+            $members = max(1, min(100000, (int)($membersRaw ?: 1)));
+            $cols = ['name' => $name, 'members' => $members];
+            $i = 2;
+            foreach (array_keys(EVENTS) as $k) {
+                if (count($f) > 2) {
+                    [$on, $count] = parse_event($f[$i] ?? '', $members);
+                } else {
+                    $on = ($defaults[$k] ?? false) ? 1 : 0;
+                    $count = $on ? $members : 0;
+                }
+                $cols["{$k}_on"] = $on;
+                $cols["{$k}_count"] = $count;
+                $i++;
+            }
+
+            $key = mb_strtolower($name);
+            if (isset($existing[$key])) {
+                if ($onExisting === 'skip') { $skipped++; continue; }
+                update_group($wid, $uid, $existing[$key], $cols);
+                $updated++;
+            } else {
+                insert_group($wid, $uid, $cols);
+                $existing[$key] = (int)$pdo->lastInsertId();
+                $added++;
+            }
+        }
+        if ($added || $updated) touch_wedding($wid, "$me imported " . ($added + $updated) . ' groups');
+        $pdo->commit();
+        out(['ok' => true, 'added' => $added, 'updated' => $updated, 'skipped' => $skipped,
+             'msg' => "$added added · $updated updated" . ($skipped ? " · $skipped skipped" : '')]);
+    }
+
+    case 'live': {
+        $requireEdit();
+        if (!empty($in['on'])) {
+            $pdo->prepare('UPDATE weddings SET live_by = ?, live_since = ? WHERE id = ?')->execute([$uid, time(), $wid]);
+            $pdo->prepare('UPDATE wedding_members SET last_seen = ? WHERE wedding_id = ? AND user_id = ?')->execute([time(), $wid, $uid]);
+            touch_wedding($wid, "🔴 $me is live");
+            out(['ok' => true, 'msg' => 'You are live 🔴']);
+        }
+        $pdo->prepare('UPDATE weddings SET live_by = NULL, live_since = 0 WHERE id = ?')->execute([$wid]);
+        touch_wedding($wid, 'Live ended');
+        out(['ok' => true, 'msg' => 'Live ended']);
+    }
+
+    case 'role': {
+        $requireOwner();
+        $target = (int)($in['user_id'] ?? 0);
+        $role = ($in['role'] ?? '') === 'host' ? 'host' : 'viewer';
+        if ($target === (int)$w['owner_id']) fail('The owner is always a host.');
+        $st = $pdo->prepare('UPDATE wedding_members SET role = ? WHERE wedding_id = ? AND user_id = ?');
+        $st->execute([$role, $wid, $target]);
+        if (!$st->rowCount()) fail('Member not found.');
+        if ($role === 'viewer') $pdo->prepare('UPDATE weddings SET live_by = NULL, live_since = 0 WHERE id = ? AND live_by = ?')->execute([$wid, $target]);
+        touch_wedding($wid, 'Roles updated');
+        out(['ok' => true, 'msg' => $role === 'host' ? 'Now a host ⭐' : 'Now a viewer']);
+    }
+
+    case 'remove_member': {
+        $requireOwner();
+        $target = (int)($in['user_id'] ?? 0);
+        if ($target === (int)$w['owner_id']) fail('The owner cannot be removed.');
+        $pdo->prepare('DELETE FROM wedding_members WHERE wedding_id = ? AND user_id = ?')->execute([$wid, $target]);
+        $pdo->prepare('UPDATE weddings SET live_by = NULL, live_since = 0 WHERE id = ? AND live_by = ?')->execute([$wid, $target]);
+        touch_wedding($wid, 'A member was removed');
+        out(['ok' => true, 'msg' => 'Member removed']);
+    }
+
+    case 'leave': {
+        if ($w['is_owner']) fail('The owner cannot leave their own list.');
+        $pdo->prepare('DELETE FROM wedding_members WHERE wedding_id = ? AND user_id = ?')->execute([$wid, $uid]);
+        $pdo->prepare('UPDATE weddings SET live_by = NULL, live_since = 0 WHERE id = ? AND live_by = ?')->execute([$wid, $uid]);
+        touch_wedding($wid, "$me left");
+        out(['ok' => true, 'msg' => 'You left the list']);
+    }
+
+    case 'rename': {
+        $requireOwner();
+        $name = trim((string)($in['name'] ?? ''));
+        if ($name === '' || mb_strlen($name) > 60) fail('Name must be 1–60 characters.');
+        $pdo->prepare('UPDATE weddings SET name = ? WHERE id = ?')->execute([$name, $wid]);
+        touch_wedding($wid, "Renamed to “{$name}”");
+        out(['ok' => true, 'msg' => 'Renamed']);
+    }
+
+    case 'reset_invite': {
+        $requireOwner();
+        $pdo->prepare('UPDATE weddings SET invite_code = ? WHERE id = ?')->execute([new_invite_code(), $wid]);
+        touch_wedding($wid, 'Invite QR reset');
+        out(['ok' => true, 'msg' => 'New QR created — old one no longer works']);
+    }
+}
+
+fail('Unknown action', 404);

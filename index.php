@@ -3,9 +3,15 @@ declare(strict_types=1);
 require __DIR__ . '/inc/bootstrap.php';
 require __DIR__ . '/inc/layout.php';
 
-if (current_user()) redirect('dashboard.php');
+if ($u = current_user()) {
+    if (!empty($_SESSION['pending_invite'])) finish_login($u);
+    redirect('dashboard.php');
+}
 
-$mode   = ($_GET['mode'] ?? 'login') === 'register' ? 'register' : 'login';
+// Pending QR invite (set by join.php) — shown as a banner, accepted right after login/register
+$invite = !empty($_SESSION['pending_invite']) ? wedding_by_code($_SESSION['pending_invite']) : null;
+
+$mode   = ($_GET['mode'] ?? ($invite ? 'register' : 'login')) === 'register' ? 'register' : 'login';
 $errors = [];
 $old    = ['name' => '', 'mobile' => ''];
 
@@ -34,10 +40,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } else {
                 db()->prepare('INSERT INTO users (name, mobile, pin_hash) VALUES (?, ?, ?)')
                     ->execute([$name, $mobile, password_hash($pin, PASSWORD_DEFAULT)]);
-                session_regenerate_id(true);
-                $_SESSION['uid'] = (int)db()->lastInsertId();
-                flash('ok', "Welcome, $name! Let's add your first group.");
-                redirect('dashboard.php');
+                flash('ok', "Welcome, {$name}!");
+                finish_login(['id' => (int)db()->lastInsertId(), 'name' => $name]);
             }
         }
     } else {
@@ -51,10 +55,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $errors[] = "Too many wrong attempts. Try again in $mins minute(s).";
             } elseif ($u && password_verify($pin, $u['pin_hash'])) {
                 db()->prepare('UPDATE users SET failed_attempts = 0, locked_until = 0 WHERE id = ?')->execute([$u['id']]);
-                session_regenerate_id(true);
-                $_SESSION['uid'] = (int)$u['id'];
                 flash('ok', 'Welcome back, ' . $u['name'] . '!');
-                redirect('dashboard.php');
+                finish_login($u);
             } else {
                 if ($u) {
                     $fails = $u['failed_attempts'] + 1;
@@ -78,6 +80,14 @@ page_head(APP_NAME, 'auth-page');
     <h1><span class="script">Smart Wedding</span><br>Cards Calculator</h1>
     <p class="tagline">Count your invitation cards &amp; guests for every function — in seconds.</p>
   </header>
+
+  <?php if ($invite): ?>
+    <div class="invite-banner">
+      <span>💌</span>
+      <div><b><?= e($invite['owner_name']) ?></b> invited you to <b><?= e($invite['name']) ?></b>
+        <small><?= $mode === 'register' ? 'Register' : 'Login' ?> below — you will join automatically.</small></div>
+    </div>
+  <?php endif; ?>
 
   <section class="auth-card">
     <div class="tabs" role="tablist">

@@ -3,8 +3,10 @@ declare(strict_types=1);
 require __DIR__ . '/inc/bootstrap.php';
 
 $user = require_login();
-$st = db()->prepare('SELECT * FROM member_groups WHERE user_id = ? ORDER BY created_at DESC, id DESC');
-$st->execute([$user['id']]);
+$w = wedding_for((int)($_GET['w'] ?? $_SESSION['wid'] ?? 0), (int)$user['id']);
+if (!$w) redirect('dashboard.php');
+$st = db()->prepare('SELECT * FROM member_groups WHERE wedding_id = ? ORDER BY name COLLATE NOCASE');
+$st->execute([$w['id']]);
 $groups = $st->fetchAll();
 
 header('Content-Type: text/csv; charset=utf-8');

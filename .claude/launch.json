@@ -3,8 +3,8 @@
   "configurations": [
     {
       "name": "wedding-cards",
-      "runtimeExecutable": "php",
-      "runtimeArgs": ["-S", "localhost:8080", "router.php"],
+      "runtimeExecutable": "env",
+      "runtimeArgs": ["PHP_CLI_SERVER_WORKERS=4", "php", "-S", "localhost:8080", "router.php"],
       "port": 8080
     }
   ]

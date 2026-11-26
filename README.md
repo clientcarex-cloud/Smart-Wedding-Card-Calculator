@@ -5,7 +5,14 @@ Mobile-friendly PHP app to count wedding invitation cards and guests per functio
 - Anyone can register with **name, mobile number and a 4–6 digit PIN**.
 - Add member groups: `Fahad Friends | 20 | Manja Yes (0) | Sanchak Yes (5) | Shadi Yes (10) | Valima Yes (20)`
 - **Each member group = 1 card.** Per function you see cards (groups invited) and guests (sum of counts).
-- Card view + table view, search, share summary, CSV export, print.
+- **Shared lists + QR invite:** every account owns a list. Hosts show a QR code (📲 Invite);
+  people scan it → login/register → they join that list automatically.
+- **Roles:** 👑 Owner · ⭐ Host (can edit, go live) · 👀 Viewer (watches live). Owner manages roles in 👥 Members.
+- **Live:** every change appears on everyone's screen within ~1–2 s. 🔴 Go Live shows a LIVE badge,
+  watcher count and a running "X updated Y" ticker.
+- **Built for 500+ groups:** one-line rows, search, filters (invited / not invited per function), sort,
+  📋 paste many lines or load a CSV (re-import updates existing names), ☑️ select many → change functions or delete.
+- Table view, share summary, CSV export, print.
 
 ## Requirements
 PHP 8.1+ with `pdo_sqlite` (enabled on almost every host). No MySQL needed —
@@ -13,7 +20,7 @@ data is stored in `data/wedding.sqlite`, created automatically.
 
 ## Run locally
 ```bash
-php -S localhost:8080 router.php
+PHP_CLI_SERVER_WORKERS=4 php -S localhost:8080 router.php
 ```
 Open http://localhost:8080
 
@@ -27,3 +34,8 @@ Open http://localhost:8080
 ## Security
 PINs are hashed (bcrypt), CSRF protection on every form, 5 wrong PINs lock the
 account for 15 minutes, every user only sees their own groups.
+
+## Live updates
+Live sync uses lightweight polling of `api.php?a=sync` (every 1.5 s while live, 4 s otherwise;
+paused when the tab is hidden). It works on any shared host — no WebSocket server needed.
+The QR code is drawn in the browser with qrcodejs (loaded from cdnjs).
