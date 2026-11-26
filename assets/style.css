@@ -514,3 +514,21 @@ textarea:focus { border-color: var(--maroon-2); }
 .ev-nums small { margin-right: 6px; }
 .ev-nums b { font-size: 1.15rem; }
 html, body { overflow-x: hidden; }
+
+/* v4 — popup record navigation + smart function counters */
+.rec-nav { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.rec-nav h2 { font-size: 1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 2px; }
+.nav-btn {
+  width: 36px; height: 36px; flex: 0 0 36px; border-radius: 10px; border: 1px solid var(--line); background: #fff;
+  color: var(--maroon); font-size: 1.5rem; line-height: 1; font-weight: 700; cursor: pointer; display: grid; place-items: center; padding-bottom: 3px;
+}
+.nav-btn:active { background: var(--rose); }
+.nav-btn:disabled { opacity: .35; }
+.ev-name { background: none; border: 0; padding: 6px 0; color: inherit; font: inherit; font-weight: 600; text-align: left; }
+.ev-name:active { opacity: .6; }
+.ev-val { width: 52px; border: 0; outline: 0; text-align: center; font-weight: 700; font-size: 1rem; background: transparent; padding: 0; }
+.ev-row.is-off .ev-val { color: #b9a6ae; font-weight: 600; }
+.ev-row.is-off { background: #fbf8f9; }
+.g-foot { display: flex; justify-content: space-between; align-items: center; margin-top: -2px; }
+.g-foot .link-btn { padding: 2px 0; }
+.sheet-btns #btnNext { order: 2; }

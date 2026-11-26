@@ -40,13 +40,26 @@ Live sync uses lightweight polling of `api.php?a=sync` (every 1.5 s while live, 
 paused when the tab is hidden). It works on any shared host — no WebSocket server needed.
 The QR code is drawn in the browser with qrcodejs (loaded from cdnjs).
 
+## Where data is stored (safe across deploys) 🗄️
+The database is kept in a folder **next to** the app folder, not inside it:
+
+```
+public_html/            ← app files (safe to replace on every deploy)
+wedding-cards-data/     ← database + backups (never touched by uploads)
+```
+
+So you can delete and re-upload the whole app folder on each update without losing anything.
+Do **not** upload or delete `wedding-cards-data/`. Run `php tools/backup.php where` to see the exact path.
+If the parent folder is not writable, the app falls back to `data/` inside the app — in that case
+never overwrite `data/` when deploying. A database found in the old `data/` location is moved over automatically.
+
 ## Backups 🛟
-All data lives in `data/wedding.sqlite`. Backups are automatic:
+Backups are automatic:
 
 - **Daily:** the first visit each day saves a full copy to `data/backups/` (no cron job needed).
 - **Before upgrades:** a copy is saved before the app changes the database structure.
 - **Kept for 14 days**, and the newest 5 are always kept.
-- The `data/` folder (including backups) cannot be downloaded from the website.
+- The data folder (including backups) cannot be downloaded from the website.
 
 Manage backups from the command line (on your Mac, or SSH / cPanel Terminal on the host):
 
@@ -56,7 +69,7 @@ php tools/backup.php list       # see all backups with user/group counts
 php tools/backup.php restore 3  # restore backup #3 (current data is backed up first)
 ```
 
-Backups sit on the same disk as the app, so also download `data/backups/` (or `data/wedding.sqlite`)
+Backups sit on the same disk as the app, so also download `wedding-cards-data/backups/`
 to another place from time to time, e.g. weekly from cPanel File Manager.
 
 Timezone for backup names is set in `inc/bootstrap.php` (`APP_TIMEZONE`, default Asia/Kolkata).

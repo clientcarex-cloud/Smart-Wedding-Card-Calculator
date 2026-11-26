@@ -6,6 +6,7 @@ declare(strict_types=1);
  *
  *    php tools/backup.php              → take a backup now
  *    php tools/backup.php list         → show all backups
+ *    php tools/backup.php where        → show where the database is stored
  *    php tools/backup.php restore N    → restore backup number N from the list
  *                                        (your current data is backed up first)
  */
@@ -37,6 +38,10 @@ switch ($cmd) {
         $f = backup_db(db(), 'manual');
         if (!$f) { fwrite(STDERR, "❌ Backup failed (see PHP error log)\n"); exit(1); }
         echo "✅ Backup saved: $f (" . summary($f) . ")\n";
+        break;
+
+    case 'where':
+        echo "Database: " . db_path() . " (" . summary(db_path()) . ")\nBackups:  " . backup_dir() . "\n";
         break;
 
     case 'list':
@@ -72,5 +77,5 @@ switch ($cmd) {
         break;
 
     default:
-        echo "Usage: php tools/backup.php [now|list|restore N]\n";
+        echo "Usage: php tools/backup.php [now|list|where|restore N]\n";
 }

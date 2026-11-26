@@ -130,9 +130,14 @@ page_head($w['name'] . ' · ' . APP_NAME, 'app-page');
 <div class="sheet-backdrop" data-sheet="group" hidden>
   <form class="sheet" id="groupForm" novalidate>
     <div class="sheet-head">
-      <h2 id="gTitle">New Group</h2>
+      <div class="rec-nav">
+        <button type="button" class="nav-btn" id="gPrev" aria-label="Previous group" title="Previous">‹</button>
+        <h2 id="gTitle">New Group</h2>
+        <button type="button" class="nav-btn" id="gNextRec" aria-label="Next group" title="Next">›</button>
+      </div>
       <div class="head-actions">
-        <button type="button" class="icon-btn xs" id="gDelete" aria-label="Delete group" hidden>🗑️</button>
+        <button type="button" class="icon-btn xs" id="gNew" aria-label="New group" title="New group" hidden>➕</button>
+        <button type="button" class="icon-btn xs" id="gDelete" aria-label="Delete group" title="Delete" hidden>🗑️</button>
         <button type="button" class="icon-btn xs" data-close aria-label="Close">✖️</button>
       </div>
     </div>
@@ -153,10 +158,13 @@ page_head($w['name'] . ' · ' . APP_NAME, 'app-page');
     <div id="evRows"></div>
     <div class="form-msg" id="gMsg" role="status"></div>
     <div class="sheet-btns" id="gBtns">
-      <button class="btn btn-soft" type="submit" value="next" id="btnNext">➕ Save &amp; Next</button>
-      <button class="btn btn-primary" type="submit" value="close" id="btnClose">✔️ Save &amp; Close</button>
+      <button class="btn btn-soft" type="submit" value="close" id="btnClose">✔️ Save &amp; Close</button>
+      <button class="btn btn-primary" type="submit" value="next" id="btnNext">Save &amp; Next ➜</button>
     </div>
-    <button type="button" class="link-btn" data-open="bulk" id="gBulkLink">📋 Have a long list? Paste many at once</button>
+    <div class="g-foot">
+      <span class="muted small">Tap a function name: All ↔ No</span>
+      <button type="button" class="link-btn" data-open="bulk" id="gBulkLink">📋 Paste many</button>
+    </div>
   </form>
 </div>
 
@@ -268,6 +276,6 @@ page_head($w['name'] . ' · ' . APP_NAME, 'app-page');
 
 <script>window.BOOT = <?= json_encode($boot, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="assets/dashboard.js?v=3"></script>
+<script src="assets/dashboard.js?v=4"></script>
 </body>
 </html>

@@ -39,12 +39,54 @@ if (PHP_SAPI !== 'cli') {
     session_start();
 }
 
-/** Folder holding the database and backups. SWCC_DATA_DIR overrides it (used for testing). */
+/**
+ * Folder holding the database and backups.
+ *
+ * It lives NEXT TO the app folder (…/wedding-cards-data), not inside it, so uploading a new
+ * version of the app — which replaces the app folder — never deletes the data.
+ * Falls back to the app's own data/ folder only if the parent folder is not writable.
+ * SWCC_DATA_DIR overrides everything (used for testing).
+ */
 function data_dir(): string
 {
-    $dir = getenv('SWCC_DATA_DIR') ?: __DIR__ . '/../data';
+    static $dir = null;
+    if ($dir !== null) return $dir;
+
+    $appRoot = dirname(__DIR__);
+    $inside  = $appRoot . '/data';
+    $outside = dirname($appRoot) . '/wedding-cards-data';
+
+    if ($env = getenv('SWCC_DATA_DIR')) {
+        $dir = rtrim($env, '/');
+    } elseif (is_dir($outside) || (is_writable(dirname($outside)) && @mkdir($outside, 0775, true))) {
+        $dir = $outside;
+    } else {
+        $dir = $inside;
+    }
     if (!is_dir($dir)) mkdir($dir, 0775, true);
-    return rtrim($dir, '/');
+
+    // Block web access in case the folder is inside the public web root
+    if (!is_file("$dir/.htaccess")) {
+        @file_put_contents("$dir/.htaccess", "<IfModule mod_authz_core.c>\n  Require all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\n  Deny from all\n</IfModule>\n");
+    }
+    if (!is_file("$dir/index.html")) @file_put_contents("$dir/index.html", '');
+
+    // One-time move: bring an existing database from the old location (app/data) to the safe one
+    if ($dir === $outside && !is_file("$dir/wedding.sqlite") && is_file("$inside/wedding.sqlite")) {
+        try {
+            $old = new PDO('sqlite:' . $inside . '/wedding.sqlite', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+            $old->exec('VACUUM INTO ' . $old->quote("$dir/wedding.sqlite"));
+            $old = null;
+            foreach (glob("$inside/backups/wedding-*.sqlite") ?: [] as $b) {
+                if (!is_dir("$dir/backups")) mkdir("$dir/backups", 0775, true);
+                @copy($b, "$dir/backups/" . basename($b));
+            }
+            @rename("$inside/wedding.sqlite", "$inside/wedding.sqlite.moved-to-wedding-cards-data");
+        } catch (Throwable $e) {
+            error_log('Wedding cards: could not move old database: ' . $e->getMessage());
+        }
+    }
+    return $dir;
 }
 
 function db_path(): string

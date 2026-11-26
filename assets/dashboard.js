@@ -295,111 +295,215 @@
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
 
-  /* ---------------- Add / Edit group ---------------- */
+  /* ---------------- Add / Edit group (one popup, ‹ › to move between records) ---------------- */
   const gForm = $('#groupForm');
   const fName = $('#f_name'), fMembers = $('#f_members');
   const canHover = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
   let lastMembers = 1;
+  let snapshot = '';            // form state when loaded → detects unsaved changes
+  let busy = false;
+  const evState = {};           // key → { on, count }
 
+  // Each function: name (tap = All ↔ No) and a smart counter: No < 0 < 1 … members
   $('#evRows').innerHTML = EV.map(e => `
     <div class="row ev-row ${e.cls}" data-event="${e.key}">
-      <label class="row-name ev-toggle">
-        <span class="switch"><input type="checkbox" id="f_${e.key}_on"><span class="slider"></span></span>
-        <span>${e.emoji}</span>${esc(e.label)}
-      </label>
-      <div class="stepper" data-stepper>
-        <button type="button" data-step="-1" aria-label="Less">−</button>
-        <input type="number" id="f_${e.key}_count" value="0" min="0" inputmode="numeric" aria-label="${esc(e.label)} guests">
-        <button type="button" data-step="1" aria-label="More">+</button>
+      <button type="button" class="row-name ev-name" data-ev-toggle="${e.key}" title="Tap: All ↔ No"><span>${e.emoji}</span>${esc(e.label)}</button>
+      <div class="stepper">
+        <button type="button" data-ev-step="-1" aria-label="Less">−</button>
+        <input type="text" inputmode="numeric" autocomplete="off" class="ev-val" id="f_${e.key}" aria-label="${esc(e.label)} guests">
+        <button type="button" data-ev-step="1" aria-label="More">+</button>
       </div>
     </div>`).join('');
 
   const members = () => Math.max(1, parseInt(fMembers.value, 10) || 1);
-  const evEl = k => ({ row: $(`.ev-row[data-event="${k}"]`), on: $(`#f_${k}_on`), count: $(`#f_${k}_count`) });
-  function syncRow(k) {
-    const { row, on, count } = evEl(k);
-    row.classList.toggle('is-off', !on.checked);
-    row.querySelector('.stepper').classList.toggle('disabled', !on.checked);
-    count.max = members();
-    count.value = on.checked ? clamp(parseInt(count.value, 10) || 0, 0, members()) : 0;
-  }
-  const syncAllRows = () => EV.forEach(e => syncRow(e.key));
   const gMsg = (t, type) => { const m = $('#gMsg'); m.textContent = t || ''; m.className = 'form-msg ' + (type || ''); };
+  const curId = () => +$('#f_id').value;
+
+  function renderEv(k) {
+    const st = evState[k], input = $(`#f_${k}`);
+    if (document.activeElement !== input || !st.on) input.value = st.on ? st.count : 'No';
+    $(`.ev-row[data-event="${k}"]`).classList.toggle('is-off', !st.on);
+  }
+  function setEv(k, on, count) {
+    evState[k] = { on: !!on, count: on ? clamp(count | 0, 0, members()) : 0 };
+    renderEv(k);
+  }
+
+  // Remember which functions the last saved group had, so the next new group starts the same way
+  function lastPattern() {
+    try { return JSON.parse(store.get('swcc-pattern')) || {}; } catch (e) { return {}; }
+  }
+
+  function formData() {
+    const d = { id: curId(), name: fName.value.trim(), members: members() };
+    EV.forEach(e => { d[e.key + '_on'] = evState[e.key].on ? 1 : 0; d[e.key + '_count'] = evState[e.key].count; });
+    return d;
+  }
+  const isDirty = () => JSON.stringify(formData()) !== snapshot;
 
   function fillGroup(g) {
     $('#f_id').value = g ? g.id : 0;
     fName.value = g ? g.name : '';
     fMembers.value = lastMembers = g ? g.members : 1;
+    const pat = lastPattern();
     EV.forEach(e => {
-      const { on, count } = evEl(e.key);
-      on.checked = g ? !!g[e.key + '_on'] : false;
-      count.value = g ? g[e.key + '_count'] : 0;
+      if (g) setEv(e.key, g[e.key + '_on'], g[e.key + '_count']);
+      else setEv(e.key, pat[e.key] !== false, members());   // new group: everyone, unless last group had No
     });
-    syncAllRows(); checkDup();
+    snapshot = JSON.stringify(formData());
+    checkDup();
+    updateHead();
+  }
+
+  function order() { return visibleGroups().map(g => g.id); }
+
+  function updateHead() {
+    const id = curId(), ids = order(), i = ids.indexOf(id);
+    $('#gTitle').textContent = id ? `Edit · ${i + 1} / ${ids.length}` : 'New Group';
+    $('#gDelete').hidden = !id;
+    $('#gNew').hidden = !id;
+    $('#gBulkLink').hidden = !!id;
+    $('#gPrev').disabled = $('#gNextRec').disabled = !ids.length;
   }
 
   function openGroup(g) {
     if (!canEdit()) return;
     fillGroup(g); gMsg('');
-    $('#gTitle').textContent = g ? 'Edit Group' : 'New Group';
-    $('#gDelete').hidden = !g;
-    $('#btnNext').hidden = !!g;
-    $('#gBulkLink').hidden = !!g;
-    $('#btnClose').textContent = g ? '✔️ Save' : '✔️ Save & Close';
-    $('#gBtns').classList.toggle('single', !!g);
     openSheet('group');
-    if (canHover) setTimeout(() => fName.focus(), 150);
+    if (canHover && !g) setTimeout(() => fName.focus(), 150);
   }
 
   function checkDup() {
-    const n = fName.value.trim().toLowerCase(), id = +$('#f_id').value;
+    const n = fName.value.trim().toLowerCase(), id = curId();
     $('#dupWarn').hidden = !n || !S.groups.some(g => g.id !== id && g.name.toLowerCase() === n);
   }
   fName.addEventListener('input', checkDup);
   fName.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); fName.blur(); } });
 
-  $$('[data-stepper]').forEach(st => bindStepper(st));
-  function bindStepper(st) {
+  // Members stepper
+  $$('[data-stepper]').forEach(st => {
     const input = st.querySelector('input');
     st.querySelectorAll('[data-step]').forEach(btn => btn.addEventListener('click', () => {
-      const min = +input.min || 0, max = input.max ? +input.max : 100000;
-      input.value = clamp((parseInt(input.value, 10) || 0) + +btn.dataset.step, min, max);
+      input.value = clamp((parseInt(input.value, 10) || 0) + +btn.dataset.step, 1, 100000);
       input.dispatchEvent(new Event('input', { bubbles: true }));
     }));
-  }
+  });
   fMembers.addEventListener('input', () => {
     const m = members();
-    EV.forEach(e => { const { on, count } = evEl(e.key); if (on.checked && +count.value === lastMembers) count.value = m; });
-    lastMembers = m; syncAllRows();
+    // functions that had "everyone" follow the new member count; others are capped
+    EV.forEach(e => { const s = evState[e.key]; if (s.on) setEv(e.key, true, s.count === lastMembers ? m : s.count); });
+    lastMembers = m;
+  });
+
+  // Function counters
+  $('#evRows').addEventListener('click', e => {
+    const t = e.target.closest('[data-ev-toggle]');
+    if (t) {                                     // tap name: All ↔ No
+      const k = t.dataset.evToggle, s = evState[k];
+      if (s.on && s.count === members()) setEv(k, false); else setEv(k, true, members());
+      return;
+    }
+    const b = e.target.closest('[data-ev-step]');
+    if (!b) return;
+    const k = b.closest('.ev-row').dataset.event, s = evState[k], dir = +b.dataset.evStep;
+    if (dir < 0) { if (s.on && s.count > 0) setEv(k, true, s.count - 1); else setEv(k, false); }
+    else { if (!s.on) setEv(k, true, 0); else setEv(k, true, s.count + 1); }
   });
   EV.forEach(e => {
-    const { on, count } = evEl(e.key);
-    on.addEventListener('change', () => { if (on.checked) count.value = members(); syncRow(e.key); });
-    count.addEventListener('change', () => syncRow(e.key));
+    const input = $(`#f_${e.key}`);
+    input.addEventListener('focus', () => { if (!evState[e.key].on) input.value = ''; setTimeout(() => input.select(), 0); });
+    input.addEventListener('input', () => {
+      const v = input.value.trim();
+      if (/^\d+$/.test(v)) {
+        const c = clamp(+v, 0, members());
+        evState[e.key] = { on: true, count: c };
+        if (String(c) !== v) input.value = c;
+        $(`.ev-row[data-event="${e.key}"]`).classList.remove('is-off');
+      }
+    });
+    input.addEventListener('blur', () => {
+      if (!/^\d+$/.test(input.value.trim())) setEv(e.key, false);
+      renderEv(e.key);
+    });
+  });
+
+  /** Save the form if it changed. Returns true when it's fine to move on. */
+  async function saveIfNeeded(requireName) {
+    const data = formData();
+    const untouchedNew = !data.id && !data.name;
+    if ((!isDirty() && !requireName) || (untouchedNew && !requireName)) return true;
+    if (!data.name) { gMsg('Please enter a group name', 'err'); fName.focus(); return false; }
+    busy = true;
+    $('#btnNext').disabled = $('#btnClose').disabled = true;
+    const d = await api('save', data);
+    $('#btnNext').disabled = $('#btnClose').disabled = false;
+    busy = false;
+    if (!d.ok) { gMsg(d.msg, 'err'); return false; }
+    // keep local copy fresh so moving back shows the new values right away
+    if (data.id) { const g = groupById(data.id); if (g) Object.assign(g, data); }
+    const pat = {}; EV.forEach(e => (pat[e.key] = !!data[e.key + '_on'])); store.set('swcc-pattern', JSON.stringify(pat));
+    snapshot = JSON.stringify(formData());
+    gMsg('✅ ' + d.msg, 'ok');
+    return true;
+  }
+
+  /** Move to the previous (-1) / next (+1) record in the list's current order; past the end opens a new form. */
+  async function step(dir) {
+    if (busy) return;
+    const fromId = curId();
+    gMsg('');
+    if (!(await saveIfNeeded(false))) return;
+    const ids = order();
+    if (!ids.length) return;
+    let target;
+    if (!fromId) target = dir > 0 ? ids[0] : ids[ids.length - 1];
+    else {
+      const i = ids.indexOf(fromId);
+      const ni = (i < 0 ? -1 : i) + dir;
+      target = ni >= 0 && ni < ids.length ? ids[ni] : 0;
+    }
+    const msg = $('#gMsg').textContent;
+    fillGroup(target ? groupById(target) : null);
+    gMsg(msg, msg ? 'ok' : '');
+    if (!target && canHover) fName.focus();
+  }
+  $('#gPrev').addEventListener('click', () => step(-1));
+  $('#gNextRec').addEventListener('click', () => step(1));
+  $('#gNew').addEventListener('click', async () => { gMsg(''); if (await saveIfNeeded(false)) { fillGroup(null); if (canHover) fName.focus(); } });
+  document.addEventListener('keydown', e => {
+    if ($('[data-sheet="group"]').hidden || !e.altKey) return;
+    if (e.key === 'ArrowLeft') { e.preventDefault(); step(-1); }
+    if (e.key === 'ArrowRight') { e.preventDefault(); step(1); }
   });
 
   gForm.addEventListener('submit', async e => {
     e.preventDefault();
+    if (busy) return;
+    if (document.activeElement) document.activeElement.blur();
     const after = (e.submitter && e.submitter.value) || 'close';
-    if (!fName.value.trim()) { gMsg('Please enter a group name', 'err'); fName.focus(); return; }
-    syncAllRows();
-    const data = { id: +$('#f_id').value, name: fName.value.trim(), members: members() };
-    EV.forEach(ev => { data[ev.key + '_on'] = evEl(ev.key).on.checked ? 1 : 0; data[ev.key + '_count'] = +evEl(ev.key).count.value; });
-    $('#btnNext').disabled = $('#btnClose').disabled = true;
-    const d = await api('save', data);
-    $('#btnNext').disabled = $('#btnClose').disabled = false;
-    if (!d.ok) return gMsg(d.msg, 'err');
+    gMsg('');
     if (after === 'next') {
-      fillGroup(null); gMsg('✅ ' + d.msg + ' — add next', 'ok');
-      if (canHover) fName.focus();
-    } else { closeSheet('group'); toast('✅ ' + d.msg); }
+      if (!curId()) {                                  // adding: save, then a fresh form for the next one
+        if (!(await saveIfNeeded(true))) return;
+        const msg = $('#gMsg').textContent;
+        fillGroup(null); gMsg(msg + ' — add next', 'ok');
+        if (canHover) fName.focus();
+      } else {
+        step(1);                                       // editing: save and go to the next record
+      }
+      return;
+    }
+    if (await saveIfNeeded(false)) { const m = $('#gMsg').textContent; closeSheet('group'); if (m) toast(m); }
   });
 
   $('#gDelete').addEventListener('click', async () => {
-    const id = +$('#f_id').value, g = groupById(id);
+    const id = curId(), g = groupById(id);
     if (!g || !confirm(`Delete “${g.name}”?`)) return;
+    const ids = order(), next = ids[ids.indexOf(id) + 1];
     const d = await api('delete', { ids: [id] });
-    if (d.ok) { closeSheet('group'); toast(d.msg); } else gMsg(d.msg, 'err');
+    if (!d.ok) return gMsg(d.msg, 'err');
+    S.groups = S.groups.filter(x => x.id !== id);
+    if (next) { fillGroup(groupById(next)); gMsg('🗑️ ' + d.msg, 'ok'); } else { closeSheet('group'); toast(d.msg); }
   });
 
   /* ---------------- Paste many / CSV ---------------- */
