@@ -39,3 +39,24 @@ account for 15 minutes, every user only sees their own groups.
 Live sync uses lightweight polling of `api.php?a=sync` (every 1.5 s while live, 4 s otherwise;
 paused when the tab is hidden). It works on any shared host — no WebSocket server needed.
 The QR code is drawn in the browser with qrcodejs (loaded from cdnjs).
+
+## Backups 🛟
+All data lives in `data/wedding.sqlite`. Backups are automatic:
+
+- **Daily:** the first visit each day saves a full copy to `data/backups/` (no cron job needed).
+- **Before upgrades:** a copy is saved before the app changes the database structure.
+- **Kept for 14 days**, and the newest 5 are always kept.
+- The `data/` folder (including backups) cannot be downloaded from the website.
+
+Manage backups from the command line (on your Mac, or SSH / cPanel Terminal on the host):
+
+```bash
+php tools/backup.php            # back up right now
+php tools/backup.php list       # see all backups with user/group counts
+php tools/backup.php restore 3  # restore backup #3 (current data is backed up first)
+```
+
+Backups sit on the same disk as the app, so also download `data/backups/` (or `data/wedding.sqlite`)
+to another place from time to time, e.g. weekly from cPanel File Manager.
+
+Timezone for backup names is set in `inc/bootstrap.php` (`APP_TIMEZONE`, default Asia/Kolkata).

@@ -22,24 +22,42 @@ const LOCK_MINUTES       = 15;
 ini_set('display_errors', '0');
 error_reporting(E_ALL);
 
-session_set_cookie_params([
-    'lifetime' => 60 * 60 * 24 * 30,
-    'path'     => '/',
-    'httponly' => true,
-    'samesite' => 'Lax',
-    'secure'   => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
-]);
-session_start();
+const APP_TIMEZONE = 'Asia/Kolkata';   // change to your local timezone if needed
+date_default_timezone_set(APP_TIMEZONE);
+
+const BACKUP_KEEP_DAYS = 14;   // daily backups older than this are removed
+const BACKUP_KEEP_MIN  = 5;    // …but always keep at least this many
+
+if (PHP_SAPI !== 'cli') {
+    session_set_cookie_params([
+        'lifetime' => 60 * 60 * 24 * 30,
+        'path'     => '/',
+        'httponly' => true,
+        'samesite' => 'Lax',
+        'secure'   => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
+    ]);
+    session_start();
+}
+
+/** Folder holding the database and backups. SWCC_DATA_DIR overrides it (used for testing). */
+function data_dir(): string
+{
+    $dir = getenv('SWCC_DATA_DIR') ?: __DIR__ . '/../data';
+    if (!is_dir($dir)) mkdir($dir, 0775, true);
+    return rtrim($dir, '/');
+}
+
+function db_path(): string
+{
+    return data_dir() . '/wedding.sqlite';
+}
 
 function db(): PDO
 {
     static $pdo = null;
     if ($pdo) return $pdo;
 
-    $dir = __DIR__ . '/../data';
-    if (!is_dir($dir)) mkdir($dir, 0775, true);
-
-    $pdo = new PDO('sqlite:' . $dir . '/wedding.sqlite', null, null, [
+    $pdo = new PDO('sqlite:' . db_path(), null, null, [
         PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
     ]);
@@ -98,6 +116,7 @@ function db(): PDO
     // Migrate lists created before shared weddings existed
     $cols = array_column($pdo->query('PRAGMA table_info(member_groups)')->fetchAll(), 'name');
     if (!in_array('wedding_id', $cols, true)) {
+        backup_db($pdo, 'before-upgrade');
         $pdo->exec('ALTER TABLE member_groups ADD COLUMN wedding_id INTEGER REFERENCES weddings(id) ON DELETE CASCADE');
         $pdo->exec('ALTER TABLE member_groups ADD COLUMN updated_by INTEGER');
     }
@@ -110,7 +129,78 @@ function db(): PDO
     $pdo->exec('CREATE INDEX IF NOT EXISTS idx_groups_wedding ON member_groups(wedding_id)');
     $pdo->exec('CREATE INDEX IF NOT EXISTS idx_members_user ON wedding_members(user_id)');
 
+    auto_backup($pdo);
     return $pdo;
+}
+
+/* ---------------- Backups ---------------- */
+
+function backup_dir(): string
+{
+    $dir = data_dir() . '/backups';
+    if (!is_dir($dir)) mkdir($dir, 0775, true);
+    return $dir;
+}
+
+/**
+ * Write a complete, consistent copy of the live database (safe while people are using the app).
+ * Returns the backup file path, or null on failure.
+ */
+function backup_db(PDO $pdo, string $reason = 'daily'): ?string
+{
+    $reason = preg_replace('/[^a-z0-9-]/', '', strtolower($reason)) ?: 'manual';
+    $file = backup_dir() . '/wedding-' . date('Y-m-d_His') . "-$reason.sqlite";
+    try {
+        $pdo->exec('VACUUM INTO ' . $pdo->quote($file));
+    } catch (Throwable $e) {
+        error_log('Wedding cards backup failed: ' . $e->getMessage());
+        return null;
+    }
+    prune_backups();
+    return $file;
+}
+
+/** All backups, newest first: [['file' => path, 'time' => mtime, 'size' => bytes], …] */
+function list_backups(): array
+{
+    $out = [];
+    foreach (glob(backup_dir() . '/wedding-*.sqlite') ?: [] as $f) {
+        $out[] = ['file' => $f, 'time' => filemtime($f), 'size' => filesize($f)];
+    }
+    usort($out, fn($a, $b) => [$b['time'], $b['file']] <=> [$a['time'], $a['file']]);
+    return $out;
+}
+
+/** Remove backups older than BACKUP_KEEP_DAYS, always keeping the newest BACKUP_KEEP_MIN. */
+function prune_backups(): void
+{
+    $cutoff = time() - BACKUP_KEEP_DAYS * 86400;
+    foreach (array_slice(list_backups(), BACKUP_KEEP_MIN) as $b) {
+        if ($b['time'] < $cutoff) @unlink($b['file']);
+    }
+}
+
+/** Once per day, on the first request, take a backup automatically (no cron job needed). */
+function auto_backup(PDO $pdo): void
+{
+    $stamp = backup_dir() . '/.last-daily';
+    $today = date('Y-m-d');
+    if (is_file($stamp) && trim((string)@file_get_contents($stamp)) === $today) return;
+
+    // Nothing worth backing up yet on a brand-new install
+    if (!(int)$pdo->query('SELECT COUNT(*) FROM users')->fetchColumn()) return;
+
+    // Only one request does the backup, even if many arrive at once
+    $lock = @fopen(backup_dir() . '/.lock', 'c');
+    if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) return;
+    try {
+        clearstatcache();
+        if (is_file($stamp) && trim((string)file_get_contents($stamp)) === $today) return;
+        if (backup_db($pdo, 'daily')) file_put_contents($stamp, $today);
+    } finally {
+        flock($lock, LOCK_UN);
+        fclose($lock);
+    }
 }
 
 /* ---------------- Weddings, roles & invites ---------------- */
