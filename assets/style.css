@@ -427,7 +427,7 @@ body.selecting .ck { display: block; }
 .dock-btn.on { animation: pulse 1.6s infinite; }
 .dock .fab { position: static; transform: translateY(-14px); width: 60px; height: 60px; }
 body.selecting .dock { display: none; }
-body:not(.can-edit) .app-page, body:not(.can-edit).app-page { padding-bottom: 40px; }
+body:not(.can-edit):not(.can-live) .app-page, body:not(.can-edit):not(.can-live).app-page { padding-bottom: 40px; }
 
 /* Selection bar */
 .selbar {
@@ -537,3 +537,31 @@ html, body { overflow-x: hidden; }
 .form { grid-template-columns: minmax(0, 1fr); }
 .form > *, .field { min-width: 0; }
 .field input { width: 100%; }
+
+/* v5 — per-member permissions + live popup mirror */
+body:not(.can-live) .live-only { display: none !important; }
+body:not(.can-print) .print-only { display: none !important; }
+body:not(.can-edit):not(.can-live) .dock { display: none !important; }
+body.can-live:not(.can-edit) .dock { grid-template-columns: 1fr; justify-items: center; }
+@media print {
+  body.app-page:not(.can-print) > * { display: none !important; }
+  body.app-page:not(.can-print)::before { content: 'Printing is not allowed for this list. Ask the owner for Print permission.'; display: block; padding: 40px; text-align: center; }
+}
+
+.mrow.perm-row { flex-wrap: wrap; }
+.perm-row .m-main { flex: 1 1 140px; }
+.perms { display: flex; gap: 6px; flex-wrap: wrap; width: 100%; padding-left: 20px; }
+.perm { padding: 5px 10px; border-radius: 999px; border: 1px solid var(--line); background: #fbf8f9; color: #b9a6ae; font-size: .76rem; font-weight: 600; cursor: pointer; text-decoration: line-through; }
+.perm.on { background: #e9f7f0; border-color: var(--ok); color: var(--ok); text-decoration: none; }
+.perm:disabled { opacity: .5; }
+.perm-icons { font-size: .8rem; white-space: nowrap; letter-spacing: 2px; }
+
+.live-draft { border-top: 4px solid #e63946; }
+.ld-sub { font-size: .8rem; color: var(--muted); margin-top: -4px; }
+.ld-name { min-height: 46px; font-weight: 600; }
+.ld-name #ldName:empty::before { content: 'Typing…'; color: #b9a6ae; font-weight: 500; }
+.ld-name #ldName::after { content: ''; display: inline-block; width: 2px; height: 1.1em; margin-left: 2px; vertical-align: -3px; background: var(--maroon); animation: pulse 1s infinite; }
+.ld-val { min-width: 52px; text-align: center; font-size: 1rem; padding: 6px 10px; border-radius: 10px; background: #fff; border: 1px solid var(--line); }
+.ev-row.is-off .ld-val { color: #b9a6ae; font-weight: 600; }
+.ld-changed { animation: rowflash 1.4s ease; }
+.center-text { text-align: center; margin: 2px 0 0; }

@@ -109,13 +109,13 @@ page_head($w['name'] . ' · ' . APP_NAME, 'app-page');
   </section>
 </main>
 
-<!-- Host action bar -->
-<div class="dock host-only" id="dock">
-  <button class="dock-btn" id="selectBtn">☑️<small>Select</small></button>
-  <button class="dock-btn" data-open="bulk">📋<small>Paste</small></button>
-  <button class="fab" data-add aria-label="Add group">➕</button>
-  <button class="dock-btn" data-open="invite">📲<small>Invite</small></button>
-  <button class="dock-btn" id="liveBtn">🔴<small>Go Live</small></button>
+<!-- Action bar (buttons follow the permissions the owner gave) -->
+<div class="dock" id="dock">
+  <button class="dock-btn host-only" id="selectBtn">☑️<small>Select</small></button>
+  <button class="dock-btn host-only" data-open="bulk">📋<small>Paste</small></button>
+  <button class="fab host-only" data-add aria-label="Add group">➕</button>
+  <button class="dock-btn host-only" data-open="invite">📲<small>Invite</small></button>
+  <button class="dock-btn live-only" id="liveBtn">🔴<small>Go Live</small></button>
 </div>
 
 <!-- Selection action bar -->
@@ -163,9 +163,23 @@ page_head($w['name'] . ' · ' . APP_NAME, 'app-page');
     </div>
     <div class="g-foot">
       <span class="muted small">Tap a function name: All ↔ No</span>
-      <button type="button" class="link-btn" data-open="bulk" id="gBulkLink">📋 Paste many</button>
     </div>
   </form>
+</div>
+
+<!-- ============ Live: the host's open Add / Edit popup, shown to watchers ============ -->
+<div class="sheet-backdrop" data-sheet="liveDraft" hidden>
+  <div class="sheet live-draft">
+    <div class="sheet-head">
+      <h2 id="ldTitle">🔴 Live</h2>
+      <button type="button" class="icon-btn xs" data-close aria-label="Close">✖️</button>
+    </div>
+    <div class="ld-sub" id="ldSub"></div>
+    <div class="field ld-name"><span class="field-icon">🏷️</span><span id="ldName"></span></div>
+    <div class="row" id="ldMembersRow"><div class="row-name"><span>👥</span>Members</div><b class="ld-val" id="ldMembers"></b></div>
+    <div id="ldRows"></div>
+    <p class="muted small center-text">Watching live · updates as they type</p>
+  </div>
 </div>
 
 <!-- ============ Paste many / CSV import ============ -->
@@ -222,7 +236,7 @@ page_head($w['name'] . ' · ' . APP_NAME, 'app-page');
       <button class="btn btn-soft" id="invCopy">📋 Copy Link</button>
       <button class="btn btn-primary" id="invShare">📤 Share</button>
     </div>
-    <p class="muted small">New members join as 👀 viewers. Make them ⭐ hosts from Members.</p>
+    <p class="muted small">New members join as 👀 viewers. Give them permissions from ☰ Menu → Members.</p>
     <button class="link-btn owner-only" id="invReset">🔄 Reset QR (old QR stops working)</button>
   </div>
 </div>
@@ -231,11 +245,12 @@ page_head($w['name'] . ' · ' . APP_NAME, 'app-page');
 <div class="sheet-backdrop" data-sheet="members" hidden>
   <div class="sheet">
     <div class="sheet-head">
-      <h2>👥 Members</h2>
+      <h2 id="mTitle">👥 Members</h2>
       <button type="button" class="icon-btn xs" data-close aria-label="Close">✖️</button>
     </div>
     <div class="mlist" id="mlist"></div>
-    <p class="muted small">⭐ Hosts can add &amp; edit groups and go live. 👀 Viewers watch changes live.</p>
+    <p class="muted small owner-only">Tap to allow or stop: ✏️ Add / Edit groups · 🖨️ Print &amp; export · 🔴 Go live. Everyone can watch changes live.</p>
+    <p class="muted small not-owner">The owner decides who can ✏️ add / edit, 🖨️ print and 🔴 go live. Everyone can watch changes live.</p>
   </div>
 </div>
 
@@ -257,11 +272,11 @@ page_head($w['name'] . ' · ' . APP_NAME, 'app-page');
     </div>
     <div class="menu-grid">
       <button class="menu-btn host-only" data-open="invite">📲<span>Invite (QR)</span></button>
-      <button class="menu-btn" data-open="members">👥<span>Members</span></button>
+      <button class="menu-btn" data-open="members">👥<span id="membersBtnText">Members</span></button>
       <button class="menu-btn" id="viewToggle">📑<span>Table view</span></button>
       <button class="menu-btn" id="shareBtn">📤<span>Share summary</span></button>
-      <a class="menu-btn" href="export.php?w=<?= $wid ?>">📄<span>Export CSV</span></a>
-      <button class="menu-btn" onclick="window.print()">🖨️<span>Print</span></button>
+      <a class="menu-btn print-only" href="export.php?w=<?= $wid ?>">📄<span>Export CSV</span></a>
+      <button class="menu-btn print-only" onclick="window.print()">🖨️<span>Print</span></button>
       <button class="menu-btn owner-only" id="renameBtn">✏️<span>Rename list</span></button>
       <button class="menu-btn not-owner" id="leaveBtn">🚪<span>Leave list</span></button>
     </div>
@@ -276,6 +291,6 @@ page_head($w['name'] . ' · ' . APP_NAME, 'app-page');
 
 <script>window.BOOT = <?= json_encode($boot, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="assets/dashboard.js?v=4"></script>
+<script src="assets/dashboard.js?v=5"></script>
 </body>
 </html>

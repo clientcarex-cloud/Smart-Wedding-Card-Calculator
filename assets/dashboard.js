@@ -20,6 +20,8 @@
   let selectMode = false;
   const sel = new Set();
   const canEdit = () => !!(S.wedding && S.wedding.can_edit);
+  const canPrint = () => !!(S.wedding && S.wedding.can_print);
+  const canLive = () => !!(S.wedding && S.wedding.can_live);
   const isOwner = () => !!(S.wedding && S.wedding.is_owner);
   const liveMine = () => !!(S.live && S.live.by === B.me.id);
 
@@ -70,7 +72,7 @@
   function schedule() {
     clearTimeout(timer);
     if (document.hidden) return;
-    timer = setTimeout(sync, S.live ? 1500 : 4000);
+    timer = setTimeout(sync, S.live ? (S.live.draft ? 1000 : 1500) : 4000);
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
 
@@ -81,6 +83,7 @@
     S.action = d.action;
     S.v = d.v;
     renderLive();
+    renderLiveDraft();
   }
 
   function applyFull(d) {
@@ -95,6 +98,10 @@
 
     document.body.classList.toggle('can-edit', canEdit());
     document.body.classList.toggle('is-owner', isOwner());
+    document.body.classList.toggle('can-print', canPrint());
+    document.body.classList.toggle('can-live', canLive());
+    $('#membersBtnText').textContent = isOwner() ? 'Members & Permissions' : 'Members';
+    $('#mTitle').textContent = isOwner() ? '👥 Members & Permissions' : '👥 Members';
     $('#wedName').textContent = S.wedding.name;
     $('#wedRole').textContent = isOwner() ? '👑 Owner' : canEdit() ? '⭐ Host' : '👀 Viewer';
     document.title = S.wedding.name + ' · Wedding Cards';
@@ -112,7 +119,10 @@
     $('#liveWatch').textContent = watching;
     if (S.live) {
       const who = liveMine() ? 'You are live' : `<b>${esc(S.live.name)}</b> is live`;
-      $('#liveText').innerHTML = `${who}${S.watching > 1 ? ` · ${S.watching} watching` : ''}${S.action && !S.action.startsWith('🔴') ? ` · <i>${esc(S.action)}</i>` : ''}`;
+      const dr = S.live.draft;
+      const doing = dr ? ` · ✏️ ${dr.id ? 'editing' : 'adding'} <i>${esc(dr.name || 'a group')}</i>`
+        : S.action && !S.action.startsWith('🔴') ? ` · <i>${esc(S.action)}</i>` : '';
+      $('#liveText').innerHTML = `${who}${S.watching > 1 ? ` · ${S.watching} watching` : ''}${doing}`;
       bar.hidden = false;
     } else bar.hidden = true;
     const lb = $('#liveBtn');
@@ -279,11 +289,15 @@
     if (name === 'members') renderMembers();
     if (name === 'bulkEdit') prepareBulkEdit();
     if (name === 'bulk') updateBulkCount();
+    pushDraft(true);
   }
   function closeSheet(name) {
     const el = name ? $(`[data-sheet="${name}"]`) : null;
+    const ld = $('[data-sheet="liveDraft"]'), ldWasOpen = !ld.hidden;
     (el ? [el] : $$('.sheet-backdrop')).forEach(s => (s.hidden = true));
     if ($$('.sheet-backdrop').every(s => s.hidden)) document.body.style.overflow = '';
+    if (ldWasOpen && ld.hidden) ldDismissed = true;   // watcher closed the live popup: wait for the next one
+    pushDraft(true);
   }
   document.addEventListener('click', e => {
     const o = e.target.closest('[data-open]');
@@ -353,6 +367,7 @@
     snapshot = JSON.stringify(formData());
     checkDup();
     updateHead();
+    pushDraft(true);
   }
 
   function order() { return visibleGroups().map(g => g.id); }
@@ -362,7 +377,6 @@
     $('#gTitle').textContent = id ? `Edit · ${i + 1} / ${ids.length}` : 'New Group';
     $('#gDelete').hidden = !id;
     $('#gNew').hidden = !id;
-    $('#gBulkLink').hidden = !!id;
     $('#gPrev').disabled = $('#gNextRec').disabled = !ids.length;
   }
 
@@ -506,6 +520,64 @@
     if (next) { fillGroup(groupById(next)); gMsg('🗑️ ' + d.msg, 'ok'); } else { closeSheet('group'); toast(d.msg); }
   });
 
+  /* ---------------- Live: share my open Add / Edit popup with everyone watching ---------------- */
+  let draftSent = 'null', draftT = null;
+  function pushDraft(now) {
+    clearTimeout(draftT);
+    draftT = setTimeout(sendDraft, now ? 0 : 250);
+  }
+  async function sendDraft() {
+    const open = liveMine() && !$('[data-sheet="group"]').hidden && evState[EV[0].key];
+    const d = open ? Object.assign(formData(), { pos: $('#gTitle').textContent }) : null;
+    const j = JSON.stringify(d);
+    if (j === draftSent) return;
+    draftSent = j;
+    try {
+      await fetch(`api.php?a=draft&w=${B.wid}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF': B.csrf }, body: JSON.stringify({ draft: d }),
+      });
+    } catch (e) { draftSent = ''; }   // resend on the next change
+  }
+  ['input', 'click', 'focusout'].forEach(t => gForm.addEventListener(t, () => pushDraft()));
+
+  /* ---------------- Live: watchers see the host's popup in real time ---------------- */
+  let ldDismissed = false, ldPrev = null;
+  $('#ldRows').innerHTML = EV.map(e => `
+    <div class="row ev-row ${e.cls}" data-ld="${e.key}">
+      <div class="row-name"><span>${e.emoji}</span>${esc(e.label)}</div>
+      <b class="ld-val"></b>
+    </div>`).join('');
+
+  function renderLiveDraft() {
+    const sheet = $('[data-sheet="liveDraft"]');
+    const d = S.live && !liveMine() ? S.live.draft : null;
+    if (!d) {
+      if (!sheet.hidden) closeSheet('liveDraft');
+      ldDismissed = false; ldPrev = null;
+      return;
+    }
+    if (sheet.hidden) {
+      if (ldDismissed) return;
+      if ($$('.sheet-backdrop').some(x => !x.hidden)) return;   // don't cover the watcher's own popup
+      openSheet('liveDraft');
+      ldPrev = null;
+    }
+    $('#ldTitle').textContent = `🔴 ${S.live.name} is ${d.id ? 'editing' : 'adding a group'}`;
+    $('#ldSub').textContent = d.id ? d.pos : 'New Group';
+    const mark = (el, changed) => { if (changed) { el.classList.toggle('ld-changed', false); void el.offsetWidth; el.classList.add('ld-changed'); } };
+    $('#ldName').textContent = d.name;
+    mark($('.ld-name'), ldPrev && ldPrev.name !== d.name);
+    $('#ldMembers').textContent = d.members;
+    mark($('#ldMembersRow'), ldPrev && ldPrev.members !== d.members);
+    EV.forEach(e => {
+      const row = $(`[data-ld="${e.key}"]`), on = !!d[e.key + '_on'];
+      row.classList.toggle('is-off', !on);
+      row.querySelector('.ld-val').textContent = on ? d[e.key + '_count'] : 'No';
+      mark(row, ldPrev && (ldPrev[e.key + '_on'] !== d[e.key + '_on'] || ldPrev[e.key + '_count'] !== d[e.key + '_count']));
+    });
+    ldPrev = d;
+  }
+
   /* ---------------- Paste many / CSV ---------------- */
   $('#bulkDefaults').innerHTML = EV.map(e => `
     <label class="chip-check ${e.cls}"><input type="checkbox" value="${e.key}" checked><span>${e.emoji} ${esc(e.label)}</span></label>`).join('');
@@ -597,23 +669,36 @@
     toast(d.msg);
   });
 
-  /* ---------------- Members ---------------- */
+  /* ---------------- Members & permissions (owner decides who can add/edit, print, go live) ---------------- */
+  const PERMS = [['edit', '✏️ Add / Edit'], ['print', '🖨️ Print'], ['live', '🔴 Live']];
   function renderMembers() {
     const owner = isOwner();
     $('#mlist').innerHTML = S.members.map(m => {
-      const badge = m.role === 'owner' ? '👑 Owner' : m.role === 'host' ? '⭐ Host' : '👀 Viewer';
+      const badge = m.role === 'owner' ? '👑 Owner' : m.edit ? '⭐ Host' : '👀 Viewer';
       const me = m.id === B.me.id ? ' <small class="muted">(you)</small>' : '';
-      const ctrl = owner && m.role !== 'owner'
-        ? `<button class="chip" data-role="${m.id}" data-to="${m.role === 'host' ? 'viewer' : 'host'}">${m.role === 'host' ? '👀 Make viewer' : '⭐ Make host'}</button>
-           <button class="icon-btn xs" data-remove="${m.id}" aria-label="Remove">✖️</button>`
-        : `<span class="role">${badge}</span>`;
+      const icons = PERMS.filter(([k]) => m[k]).map(([, l]) => l.split(' ')[0]).join('');
+      if (owner && m.role !== 'owner') {
+        return `<div class="mrow perm-row"><span class="online ${m.online ? 'on' : ''}"></span>
+          <div class="m-main"><b>${esc(m.name)}${me}</b><small>${badge}</small></div>
+          <button class="icon-btn xs" data-remove="${m.id}" aria-label="Remove">✖️</button>
+          <div class="perms">${PERMS.map(([k, l]) => `<button class="perm ${m[k] ? 'on' : ''}" data-perm="${k}" data-uid="${m.id}" aria-pressed="${m[k] ? 'true' : 'false'}" title="${m[k] ? 'Allowed — tap to stop' : 'Not allowed — tap to allow'}">${l}</button>`).join('')}</div>
+        </div>`;
+      }
       return `<div class="mrow"><span class="online ${m.online ? 'on' : ''}"></span>
-        <div class="m-main"><b>${esc(m.name)}${me}</b>${owner && m.role !== 'owner' ? `<small>${badge}</small>` : ''}</div>${ctrl}</div>`;
+        <div class="m-main"><b>${esc(m.name)}${me}</b><small>${badge}</small></div>
+        <span class="perm-icons" title="Permissions">${icons || '👀'}</span></div>`;
     }).join('');
   }
   $('#mlist').addEventListener('click', async e => {
-    const r = e.target.closest('[data-role]'), x = e.target.closest('[data-remove]');
-    if (r) { const d = await api('role', { user_id: +r.dataset.role, role: r.dataset.to }); toast(d.msg); }
+    const p = e.target.closest('[data-perm]'), x = e.target.closest('[data-remove]');
+    if (p) {
+      const on = !p.classList.contains('on');
+      p.disabled = true;
+      const d = await api('perm', { user_id: +p.dataset.uid, perm: p.dataset.perm, on });
+      p.disabled = false;
+      if (d.ok) p.classList.toggle('on', on);
+      toast(d.msg);
+    }
     if (x) {
       const m = S.members.find(mm => mm.id === +x.dataset.remove);
       if (m && confirm(`Remove ${m.name} from this list?`)) { const d = await api('remove_member', { user_id: m.id }); toast(d.msg); }
@@ -641,7 +726,7 @@
   });
 
   // Printing always uses the full table
-  window.addEventListener('beforeprint', () => renderTable(visibleGroups()));
+  window.addEventListener('beforeprint', () => { if (canPrint()) renderTable(visibleGroups()); });
 
   /* ---------------- Start ---------------- */
   sync();

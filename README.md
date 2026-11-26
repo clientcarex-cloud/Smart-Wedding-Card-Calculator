@@ -7,9 +7,11 @@ Mobile-friendly PHP app to count wedding invitation cards and guests per functio
 - **Each member group = 1 card.** Per function you see cards (groups invited) and guests (sum of counts).
 - **Shared lists + QR invite:** every account owns a list. Hosts show a QR code (📲 Invite);
   people scan it → login/register → they join that list automatically.
-- **Roles:** 👑 Owner · ⭐ Host (can edit, go live) · 👀 Viewer (watches live). Owner manages roles in 👥 Members.
+- **Permissions:** the 👑 Owner decides, per member, who can ✏️ add / edit groups, 🖨️ print & export CSV and
+  🔴 go live (☰ Menu → 👥 Members & Permissions). Everyone else watches live. New members start with none.
 - **Live:** every change appears on everyone's screen within ~1–2 s. 🔴 Go Live shows a LIVE badge,
   watcher count and a running "X updated Y" ticker.
+  While live, the host's open Add / Edit popup is shown on every watcher's screen as they type.
 - **Built for 500+ groups:** one-line rows, search, filters (invited / not invited per function), sort,
   📋 paste many lines or load a CSV (re-import updates existing names), ☑️ select many → change functions or delete.
 - Table view, share summary, CSV export, print.

@@ -135,6 +135,7 @@ function schema_sql(): array
           live_by INT UNSIGNED NULL,
           live_since INT UNSIGNED NOT NULL DEFAULT 0,
           last_action VARCHAR(255) NOT NULL DEFAULT '',
+          live_draft TEXT NULL,
           created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
           UNIQUE KEY uq_invite (invite_code),
           KEY idx_owner (owner_id),
@@ -145,6 +146,8 @@ function schema_sql(): array
           wedding_id INT UNSIGNED NOT NULL,
           user_id INT UNSIGNED NOT NULL,
           role VARCHAR(10) NOT NULL DEFAULT 'viewer',
+          perm_print TINYINT(1) NOT NULL DEFAULT 0,
+          perm_live TINYINT(1) NOT NULL DEFAULT 0,
           joined_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
           last_seen INT UNSIGNED NOT NULL DEFAULT 0,
           PRIMARY KEY (wedding_id, user_id),
@@ -171,8 +174,34 @@ $ev          created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
 function ensure_schema(PDO $pdo): void
 {
     $have = $pdo->query("SHOW TABLES LIKE 'member_groups'")->fetchColumn();
-    if ($have) return;
-    foreach (schema_sql() as $sql) $pdo->exec($sql);
+    if (!$have) {
+        foreach (schema_sql() as $sql) $pdo->exec($sql);
+        return;
+    }
+    migrate_schema($pdo);
+}
+
+/** Add columns introduced after the first MySQL version (safe to run on every request). */
+function migrate_schema(PDO $pdo): void
+{
+    $cols = $pdo->query("SELECT CONCAT(TABLE_NAME, '.', COLUMN_NAME) FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND COLUMN_NAME IN ('perm_print', 'perm_live', 'live_draft')")->fetchAll(PDO::FETCH_COLUMN);
+    if (!in_array('weddings.live_draft', $cols, true)) {
+        $pdo->exec('ALTER TABLE weddings ADD COLUMN live_draft TEXT NULL AFTER last_action');
+    }
+    if (!in_array('wedding_members.perm_live', $cols, true)) {
+        if (!in_array('wedding_members.perm_print', $cols, true)) {
+            $pdo->exec("ALTER TABLE wedding_members ADD COLUMN perm_print TINYINT(1) NOT NULL DEFAULT 0 AFTER role");
+        }
+        $pdo->exec("ALTER TABLE wedding_members ADD COLUMN perm_live TINYINT(1) NOT NULL DEFAULT 0 AFTER perm_print");
+        perms_from_roles($pdo);
+    }
+}
+
+/** Data from before per-member permissions: hosts keep everything they could do. */
+function perms_from_roles(PDO $pdo): void
+{
+    $pdo->exec("UPDATE wedding_members SET perm_print = 1, perm_live = 1 WHERE role = 'host'");
 }
 
 /* ================================================================
@@ -267,15 +296,18 @@ function restore_backup(PDO $pdo, string $file): void
     if (!backup_info($file)) throw new RuntimeException('Not a valid backup file.');
     $gz = gzopen($file, 'rb');
     $complete = false;
+    $oldPerms = false;   // backup made before per-member permissions existed
     $pdo->beginTransaction();
     try {
         while (($line = gzgets($gz)) !== false) {
             $line = rtrim($line, "\r\n");
             if ($line === '-- end') { $complete = true; continue; }
             if ($line === '' || str_starts_with($line, '--')) continue;
+            if (str_starts_with($line, 'INSERT INTO `wedding_members`') && !str_contains(substr($line, 0, 300), '`perm_live`')) $oldPerms = true;
             $pdo->exec($line);
         }
         if (!$complete) throw new RuntimeException('Backup file is incomplete.');
+        if ($oldPerms) perms_from_roles($pdo);
         $pdo->commit();
     } catch (Throwable $e) {
         $pdo->rollBack();
@@ -392,6 +424,7 @@ function import_sqlite(PDO $my, string $file): array
                 if (empty($r['wedding_id'])) $r['wedding_id'] = $ownWedding((int)$r['user_id']);
                 return $r;
             }, ['wedding_id']);
+        perms_from_roles($my);
         $my->commit();
     } catch (Throwable $e) {
         $my->rollBack();

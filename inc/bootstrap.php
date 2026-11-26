@@ -74,7 +74,7 @@ function ensure_own_wedding(int $uid, string $userName, ?PDO $pdo = null): int
 /** Wedding row + caller's role, or null if the user is not a member. */
 function wedding_for(int $wid, int $uid): ?array
 {
-    $st = db()->prepare('SELECT w.*, m.role, u.name AS owner_name
+    $st = db()->prepare('SELECT w.*, m.role, m.perm_print, m.perm_live, u.name AS owner_name
         FROM weddings w
         JOIN wedding_members m ON m.wedding_id = w.id AND m.user_id = ?
         JOIN users u ON u.id = w.owner_id
@@ -83,7 +83,10 @@ function wedding_for(int $wid, int $uid): ?array
     $w = $st->fetch();
     if (!$w) return null;
     $w['is_owner'] = (int)$w['owner_id'] === $uid;
-    $w['can_edit'] = $w['is_owner'] || $w['role'] === 'host';
+    // Permissions the owner gives each member: add/edit (role = host), print, live stream
+    $w['can_edit']  = $w['is_owner'] || $w['role'] === 'host';
+    $w['can_print'] = $w['is_owner'] || (int)$w['perm_print'] === 1;
+    $w['can_live']  = $w['is_owner'] || (int)$w['perm_live'] === 1;
     return $w;
 }
 

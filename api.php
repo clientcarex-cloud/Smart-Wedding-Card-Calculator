@@ -47,7 +47,7 @@ if ($a === 'sync') {
         $st = db()->prepare('SELECT last_seen FROM wedding_members WHERE wedding_id = ? AND user_id = ?');
         $st->execute([$wid, $w['live_by']]);
         if ((int)$st->fetchColumn() < $now - LIVE_TIMEOUT) {
-            db()->prepare('UPDATE weddings SET live_by = NULL, live_since = 0, version = version + 1, last_action = ? WHERE id = ?')
+            db()->prepare('UPDATE weddings SET live_by = NULL, live_since = 0, live_draft = NULL, version = version + 1, last_action = ? WHERE id = ?')
                 ->execute(['Live ended', $wid]);
             $w = wedding_for($wid, $uid);
         }
@@ -61,7 +61,9 @@ if ($a === 'sync') {
     if ($w['live_by']) {
         $st = db()->prepare('SELECT name FROM users WHERE id = ?');
         $st->execute([$w['live_by']]);
-        $live = ['by' => (int)$w['live_by'], 'name' => (string)$st->fetchColumn(), 'since' => (int)$w['live_since']];
+        $live = ['by' => (int)$w['live_by'], 'name' => (string)$st->fetchColumn(), 'since' => (int)$w['live_since'],
+                 // the Add / Edit popup the live host has open right now (shown to everyone watching)
+                 'draft' => $w['live_draft'] ? json_decode($w['live_draft'], true) : null];
     }
 
     $light = ['ok' => true, 'v' => (int)$w['version'], 'live' => $live, 'watching' => $watching, 'action' => $w['last_action']];
@@ -82,19 +84,26 @@ if ($a === 'sync') {
         $groups[] = $row;
     }
 
-    $st = db()->prepare('SELECT u.id, u.name, m.role, m.last_seen FROM wedding_members m JOIN users u ON u.id = m.user_id
+    $st = db()->prepare('SELECT u.id, u.name, m.role, m.perm_print, m.perm_live, m.last_seen FROM wedding_members m JOIN users u ON u.id = m.user_id
                          WHERE m.wedding_id = ? ORDER BY (u.id = ?) DESC, m.role = \'host\' DESC, u.name');
     $st->execute([$wid, $w['owner_id']]);
-    $members = array_map(fn($m) => [
-        'id' => (int)$m['id'], 'name' => $m['name'],
-        'role' => (int)$m['id'] === (int)$w['owner_id'] ? 'owner' : $m['role'],
-        'online' => (int)$m['last_seen'] >= $now - ONLINE_WINDOW,
-    ], $st->fetchAll());
+    $members = array_map(function ($m) use ($w, $now) {
+        $owner = (int)$m['id'] === (int)$w['owner_id'];
+        return [
+            'id' => (int)$m['id'], 'name' => $m['name'],
+            'role'   => $owner ? 'owner' : $m['role'],
+            'edit'   => $owner || $m['role'] === 'host',
+            'print'  => $owner || (int)$m['perm_print'] === 1,
+            'live'   => $owner || (int)$m['perm_live'] === 1,
+            'online' => (int)$m['last_seen'] >= $now - ONLINE_WINDOW,
+        ];
+    }, $st->fetchAll());
 
     out($light + [
         'wedding' => [
             'id' => $wid, 'name' => $w['name'], 'owner' => $w['owner_name'],
             'is_owner' => $w['is_owner'], 'can_edit' => $w['can_edit'],
+            'can_print' => $w['can_print'], 'can_live' => $w['can_live'],
             'invite' => $w['can_edit'] ? base_url() . '/join.php?code=' . $w['invite_code'] : null,
         ],
         'groups'  => $groups,
@@ -112,8 +121,15 @@ session_write_close();
 $in = json_decode((string)file_get_contents('php://input'), true) ?: [];
 $me = $user['name'];
 
-$requireEdit  = function () use ($w) { if (!$w['can_edit']) fail('Only hosts can make changes.', 403); };
+$requireEdit  = function () use ($w) { if (!$w['can_edit']) fail('Ask the owner for ✏️ Add / Edit permission.', 403); };
 $requireOwner = function () use ($w) { if (!$w['is_owner']) fail('Only the owner can do this.', 403); };
+$requireLive  = function () use ($w) { if (!$w['can_live']) fail('Ask the owner for 🔴 Live permission.', 403); };
+
+/** Stop the live session if this user is running it. */
+function end_live_of(int $wid, int $target): void
+{
+    db()->prepare('UPDATE weddings SET live_by = NULL, live_since = 0, live_draft = NULL WHERE id = ? AND live_by = ?')->execute([$wid, $target]);
+}
 
 /** Turn incoming group data into clean DB columns. */
 function group_cols(array $g): array
@@ -268,30 +284,59 @@ switch ($a) {
              'msg' => "$added added · $updated updated" . ($skipped ? " · $skipped skipped" : '')]);
     }
 
+    /* Live host's open Add / Edit popup → mirrored on every watcher's screen (no version bump: rides on sync) */
+    case 'draft': {
+        if ((int)$w['live_by'] !== $uid) out(['ok' => true, 'skipped' => true]);
+        $d = null;
+        if (is_array($in['draft'] ?? null)) {
+            $g = $in['draft'];
+            $m = max(1, min(100000, (int)($g['members'] ?? 1)));
+            $d = ['id' => max(0, (int)($g['id'] ?? 0)), 'name' => mb_substr(trim((string)($g['name'] ?? '')), 0, 80),
+                  'members' => $m, 'pos' => mb_substr((string)($g['pos'] ?? ''), 0, 20)];
+            foreach (array_keys(EVENTS) as $k) {
+                $on = !empty($g["{$k}_on"]);
+                $d["{$k}_on"] = $on ? 1 : 0;
+                $d["{$k}_count"] = $on ? max(0, min($m, (int)($g["{$k}_count"] ?? 0))) : 0;
+            }
+        }
+        $pdo->prepare('UPDATE weddings SET live_draft = ? WHERE id = ? AND live_by = ?')
+            ->execute([$d ? json_encode($d, JSON_UNESCAPED_UNICODE) : null, $wid, $uid]);
+        out(['ok' => true]);
+    }
+
     case 'live': {
-        $requireEdit();
+        $requireLive();
         if (!empty($in['on'])) {
-            $pdo->prepare('UPDATE weddings SET live_by = ?, live_since = ? WHERE id = ?')->execute([$uid, time(), $wid]);
+            $pdo->prepare('UPDATE weddings SET live_by = ?, live_since = ?, live_draft = NULL WHERE id = ?')->execute([$uid, time(), $wid]);
             $pdo->prepare('UPDATE wedding_members SET last_seen = ? WHERE wedding_id = ? AND user_id = ?')->execute([time(), $wid, $uid]);
             touch_wedding($wid, "🔴 $me is live");
             out(['ok' => true, 'msg' => 'You are live 🔴']);
         }
-        $pdo->prepare('UPDATE weddings SET live_by = NULL, live_since = 0 WHERE id = ?')->execute([$wid]);
+        $pdo->prepare('UPDATE weddings SET live_by = NULL, live_since = 0, live_draft = NULL WHERE id = ?')->execute([$wid]);
         touch_wedding($wid, 'Live ended');
         out(['ok' => true, 'msg' => 'Live ended']);
     }
 
-    case 'role': {
+    /* Owner turns a member's permissions on/off: perm = edit | print | live */
+    case 'perm': {
         $requireOwner();
         $target = (int)($in['user_id'] ?? 0);
-        $role = ($in['role'] ?? '') === 'host' ? 'host' : 'viewer';
-        if ($target === (int)$w['owner_id']) fail('The owner is always a host.');
-        $st = $pdo->prepare('UPDATE wedding_members SET role = ? WHERE wedding_id = ? AND user_id = ?');
-        $st->execute([$role, $wid, $target]);
+        $perm = (string)($in['perm'] ?? '');
+        $on = !empty($in['on']);
+        if ($target === (int)$w['owner_id']) fail('The owner always has every permission.');
+        $sql = match ($perm) {
+            'edit'  => 'UPDATE wedding_members SET role = ? WHERE wedding_id = ? AND user_id = ?',
+            'print' => 'UPDATE wedding_members SET perm_print = ? WHERE wedding_id = ? AND user_id = ?',
+            'live'  => 'UPDATE wedding_members SET perm_live = ? WHERE wedding_id = ? AND user_id = ?',
+            default => fail('Unknown permission.'),
+        };
+        $st = $pdo->prepare($sql);
+        $st->execute([$perm === 'edit' ? ($on ? 'host' : 'viewer') : ($on ? 1 : 0), $wid, $target]);
         if (!$st->rowCount()) fail('Member not found.');
-        if ($role === 'viewer') $pdo->prepare('UPDATE weddings SET live_by = NULL, live_since = 0 WHERE id = ? AND live_by = ?')->execute([$wid, $target]);
-        touch_wedding($wid, 'Roles updated');
-        out(['ok' => true, 'msg' => $role === 'host' ? 'Now a host ⭐' : 'Now a viewer']);
+        if ($perm === 'live' && !$on) end_live_of($wid, $target);
+        touch_wedding($wid, 'Permissions updated');
+        $label = ['edit' => '✏️ Add / Edit', 'print' => '🖨️ Print', 'live' => '🔴 Live'][$perm];
+        out(['ok' => true, 'msg' => "$label " . ($on ? 'allowed' : 'turned off')]);
     }
 
     case 'remove_member': {
@@ -299,7 +344,7 @@ switch ($a) {
         $target = (int)($in['user_id'] ?? 0);
         if ($target === (int)$w['owner_id']) fail('The owner cannot be removed.');
         $pdo->prepare('DELETE FROM wedding_members WHERE wedding_id = ? AND user_id = ?')->execute([$wid, $target]);
-        $pdo->prepare('UPDATE weddings SET live_by = NULL, live_since = 0 WHERE id = ? AND live_by = ?')->execute([$wid, $target]);
+        end_live_of($wid, $target);
         touch_wedding($wid, 'A member was removed');
         out(['ok' => true, 'msg' => 'Member removed']);
     }
@@ -307,7 +352,7 @@ switch ($a) {
     case 'leave': {
         if ($w['is_owner']) fail('The owner cannot leave their own list.');
         $pdo->prepare('DELETE FROM wedding_members WHERE wedding_id = ? AND user_id = ?')->execute([$wid, $uid]);
-        $pdo->prepare('UPDATE weddings SET live_by = NULL, live_since = 0 WHERE id = ? AND live_by = ?')->execute([$wid, $uid]);
+        end_live_of($wid, $uid);
         touch_wedding($wid, "$me left");
         out(['ok' => true, 'msg' => 'You left the list']);
     }
