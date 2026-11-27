@@ -42,8 +42,8 @@ if ($a === 'sync') {
     session_write_close(); // don't block other requests from this browser
     $now = time();
 
-    // presence (throttled)
-    db()->prepare('UPDATE wedding_members SET last_seen = ? WHERE wedding_id = ? AND user_id = ? AND last_seen < ?')
+    // presence (throttled) — an admin using "view as" stays invisible
+    if (!is_viewing_as()) db()->prepare('UPDATE wedding_members SET last_seen = ? WHERE wedding_id = ? AND user_id = ? AND last_seen < ?')
         ->execute([$now, $wid, $uid, $now - 5]);
 
     // end a live session whose host went away

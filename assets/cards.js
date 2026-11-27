@@ -1,0 +1,147 @@
+/* Weds Card — invitation card renderer + smart wording generator.
+   Used by the shop customiser, the free e-invite editor, the public invite page and admin previews. */
+(function (root) {
+  'use strict';
+
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const nl = s => esc(s).replace(/\n/g, '<br>');
+
+  const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+  function fmtDate(d) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d || '')) return '';
+    const [y, m, day] = d.split('-').map(Number);
+    const dt = new Date(y, m - 1, day);
+    return `${DAYS[dt.getDay()]}, ${day} ${MONTHS[m - 1]} ${y}`;
+  }
+  function fmtTime(t) {
+    if (!/^\d{2}:\d{2}$/.test(t || '')) return '';
+    let [h, m] = t.split(':').map(Number);
+    const ap = h >= 12 ? 'PM' : 'AM';
+    h = h % 12 || 12;
+    return `${h}:${String(m).padStart(2, '0')} ${ap}`;
+  }
+
+  /* ---------- ornaments (inline SVG, coloured by the theme's accent) ---------- */
+  const ORN = {
+    flourish: '<svg viewBox="0 0 240 30" aria-hidden="true"><path d="M2 15h80M158 15h80" stroke="currentColor" stroke-width="1.2" fill="none"/><path d="M120 3c6 6 6 18 0 24-6-6-6-18 0-24z" fill="currentColor"/><circle cx="100" cy="15" r="3" fill="currentColor"/><circle cx="140" cy="15" r="3" fill="currentColor"/><path d="M82 15c6-8 12-8 15 0M158 15c-6-8-12-8-15 0" stroke="currentColor" stroke-width="1.2" fill="none"/></svg>',
+    arch: '<svg viewBox="0 0 200 60" aria-hidden="true"><path d="M10 58V40C10 18 60 4 100 2c40 2 90 16 90 38v18" stroke="currentColor" stroke-width="1.5" fill="none"/><path d="M28 58V44c0-16 36-28 72-30 36 2 72 14 72 30v14" stroke="currentColor" stroke-width="1" fill="none" opacity=".7"/><circle cx="100" cy="2" r="2.5" fill="currentColor"/></svg>',
+    floral: '<svg viewBox="0 0 200 50" aria-hidden="true"><g fill="currentColor"><circle cx="100" cy="25" r="6"/><ellipse cx="100" cy="11" rx="4" ry="8"/><ellipse cx="100" cy="39" rx="4" ry="8"/><ellipse cx="86" cy="25" rx="8" ry="4"/><ellipse cx="114" cy="25" rx="8" ry="4"/></g><path d="M20 25c20-14 40-14 58 0M122 25c18-14 38-14 58 0" stroke="currentColor" stroke-width="1.3" fill="none"/><g fill="currentColor" opacity=".7"><ellipse cx="44" cy="17" rx="6" ry="3" transform="rotate(-25 44 17)"/><ellipse cx="156" cy="17" rx="6" ry="3" transform="rotate(25 156 17)"/></g></svg>',
+    lotus: '<svg viewBox="0 0 200 50" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.4"><path d="M100 6c10 12 10 26 0 38-10-12-10-26 0-38z"/><path d="M100 44c-8-8-22-14-34-12 6 10 20 14 34 12zM100 44c8-8 22-14 34-12-6 10-20 14-34 12z"/><path d="M100 44c-14-2-30-12-36-26 16 0 30 12 36 26zM100 44c14-2 30-12 36-26-16 0-30 12-36 26z"/><path d="M10 44h56M134 44h56"/></g></svg>',
+    feather: '<svg viewBox="0 0 200 50" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.3"><ellipse cx="100" cy="22" rx="10" ry="14"/><ellipse cx="100" cy="22" rx="5" ry="7" fill="currentColor"/><path d="M100 36v12M20 30c30-10 50-10 68-6M180 30c-30-10-50-10-68-6"/></g></svg>',
+    line: '<svg viewBox="0 0 200 12" aria-hidden="true"><path d="M20 6h70M110 6h70" stroke="currentColor" stroke-width="1"/><rect x="96" y="2" width="8" height="8" transform="rotate(45 100 6)" fill="currentColor"/></svg>',
+  };
+  const THEME_ORN = { royal: 'flourish', blush: 'floral', emerald: 'arch', marigold: 'floral', midnight: 'line', ivory: 'line', lotus: 'lotus', peacock: 'feather' };
+
+  /** Render a card. data = {theme, content, image} → HTML string */
+  function html(data) {
+    const t = data.theme || 'royal';
+    const c = data.content || {};
+    const orn = ORN[THEME_ORN[t] || 'flourish'];
+    const evs = (c.events || []).filter(e => e && (e.name || e.venue || e.date));
+    const img = data.image ? ` style="--wc-img:url('${esc(data.image)}')"` : '';
+    const names = (c.bride || c.groom)
+      ? `<div class="wc-names"><span class="wc-n">${esc(c.bride || 'Bride')}</span><span class="wc-amp">&amp;</span><span class="wc-n">${esc(c.groom || 'Groom')}</span></div>`
+      : `<div class="wc-names"><span class="wc-n">Your Names</span></div>`;
+    const fam = (c.bride_family || c.groom_family)
+      ? `<div class="wc-fam">${c.bride_family ? `<span>${nl(c.bride_family)}</span>` : ''}${c.bride_family && c.groom_family ? '<i>with</i>' : ''}${c.groom_family ? `<span>${nl(c.groom_family)}</span>` : ''}</div>` : '';
+    return `<div class="wc wc-${esc(t)}${data.image ? ' wc-has-img' : ''}${evs.length > 3 ? ' wc-many' : ''}"${img}>
+      <div class="wc-bg"></div>
+      <div class="wc-frame">
+        <div class="wc-corner tl"></div><div class="wc-corner tr"></div><div class="wc-corner bl"></div><div class="wc-corner br"></div>
+        <div class="wc-in">
+          ${c.headline ? `<div class="wc-headline">${nl(c.headline)}</div>` : ''}
+          <div class="wc-orn">${orn}</div>
+          ${c.intro ? `<div class="wc-intro">${nl(c.intro)}</div>` : ''}
+          ${names}
+          ${fam}
+          ${c.message ? `<div class="wc-msg">${nl(c.message)}</div>` : ''}
+          ${evs.length ? `<div class="wc-events">${evs.map(e => `<div class="wc-ev">
+              ${e.name ? `<b>${esc(e.name)}</b>` : ''}
+              ${e.date || e.time ? `<span>${esc([fmtDate(e.date), fmtTime(e.time)].filter(Boolean).join(' · '))}</span>` : ''}
+              ${e.venue ? `<span class="wc-venue">${esc(e.venue)}</span>` : ''}
+            </div>`).join('')}</div>` : ''}
+          ${c.rsvp ? `<div class="wc-rsvp">${nl(c.rsvp)}</div>` : ''}
+          <div class="wc-orn wc-orn-b">${orn}</div>
+          ${c.closing ? `<div class="wc-closing">${nl(c.closing)}</div>` : ''}
+          ${c.hashtag ? `<div class="wc-tag">${esc(c.hashtag.startsWith('#') ? c.hashtag : '#' + c.hashtag)}</div>` : ''}
+        </div>
+      </div>
+    </div>`;
+  }
+
+  function render(el, data) { if (el) el.innerHTML = html(data); }
+
+  /* ---------- Smart wording ---------- */
+  const B = c => c.bride || 'the bride', G = c => c.groom || 'the groom';
+  const WORDING = {
+    islamic: {
+      label: '🌙 Islamic',
+      headline: ['بسم الله الرحمن الرحيم\nIn the name of Allah, the Most Gracious, the Most Merciful', 'Bismillah ir-Rahman ir-Rahim', 'With the blessings of Allah (SWT)'],
+      intro: ['Assalamu Alaikum. With immense joy and gratitude to Allah, we request the honour of your presence at the Nikah of', 'Together with their families, by the grace of Allah, we invite you to celebrate the blessed union of', 'We seek your presence and duas at the Nikah ceremony of'],
+      message: [c => `Your presence and duas will make the union of ${B(c)} and ${G(c)} truly blessed.`, () => '"And among His signs is that He created for you mates from among yourselves, that you may dwell in tranquility with them." — Qur\'an 30:21', () => 'Kindly join us and bless the couple with your presence and prayers.'],
+      closing: ['With best compliments from all relatives & friends', 'Duas & regards: Family and well-wishers', 'Awaiting your gracious presence'],
+      events: ['Mehndi', 'Nikah', 'Walima'],
+    },
+    hindu: {
+      label: '🪔 Hindu',
+      headline: ['॥ श्री गणेशाय नमः ॥', 'Shubh Vivah', 'ॐ Vakratunda Mahakaya…'],
+      intro: ['With the blessings of Lord Ganesha and our elders, we cordially invite you to the auspicious wedding of', 'Together with their families, we joyfully invite you to celebrate the sacred union of', 'Request the pleasure of your company at the shubh vivah of'],
+      message: [c => `Please grace the occasion and bless ${B(c)} and ${G(c)} as they take the seven sacred vows.`, () => 'Your gracious presence will add to the joy of this auspicious occasion.', () => 'Come celebrate love, laughter and togetherness with us.'],
+      closing: ['With best compliments from the entire family', 'Swagatotsuk: All relatives & friends', 'Awaiting your blessings'],
+      events: ['Haldi', 'Mehndi', 'Sangeet', 'Wedding', 'Reception'],
+    },
+    christian: {
+      label: '✝️ Christian',
+      headline: ['"Love is patient, love is kind" — 1 Corinthians 13:4', 'Two hearts, one love', 'By the grace of God'],
+      intro: ['Together with their families, request the honour of your presence at the Holy Matrimony of', 'With hearts full of joy, we invite you to witness the marriage of', 'Request the pleasure of your company as we unite in Holy Matrimony'],
+      message: [c => `Please join us as ${B(c)} and ${G(c)} exchange vows before God and their loved ones.`, () => 'Reception to follow. Your presence is the greatest gift.', () => 'Celebrate with us the beginning of our forever.'],
+      closing: ['With love and prayers from our families', 'God bless you', 'Kindly RSVP'],
+      events: ['Wedding Ceremony', 'Reception'],
+    },
+    sikh: {
+      label: '☬ Sikh',
+      headline: ['ੴ Ik Onkar', 'Waheguru Ji Ka Khalsa, Waheguru Ji Ki Fateh', 'With the blessings of Waheguru'],
+      intro: ['With the blessings of Waheguru, we request your gracious presence at the Anand Karaj of', 'Together with their families, we joyfully invite you to the Anand Karaj of', 'Please join us in celebrating the sacred union of'],
+      message: [c => `Your presence will make the Anand Karaj of ${B(c)} and ${G(c)} truly special.`, () => 'Kindly join us for the Anand Karaj followed by Langar.', () => 'Your blessings are our greatest gift.'],
+      closing: ['With best compliments from all family members', 'Awaiting your gracious presence', 'Sat Sri Akal'],
+      events: ['Kurmai', 'Anand Karaj', 'Reception'],
+    },
+    modern: {
+      label: '✨ Modern',
+      headline: ['Save the Date', 'We\'re getting married!', 'Love, laughter & happily ever after'],
+      intro: ['Together with our families, we invite you to celebrate the wedding of', 'Join us for the start of our forever —', 'Come party with us as we say "I do"'],
+      message: [c => `${B(c)} & ${G(c)} can't wait to celebrate with you. Good food, great music and lots of love!`, () => 'Dress to impress, bring your dancing shoes and your biggest smile.', () => 'Your presence is all the present we need.'],
+      closing: ['With love', 'See you there!', 'Can\'t wait to celebrate with you'],
+      events: ['Mehndi', 'Sangeet', 'Wedding', 'Reception'],
+    },
+    formal: {
+      label: '🎩 Formal',
+      headline: ['Wedding Invitation', 'Request the honour of your presence', 'Cordially Invited'],
+      intro: ['Mr. & Mrs. … request the honour of your presence at the marriage of their beloved children', 'The families request the pleasure of your company at the marriage ceremony of', 'You are cordially invited to the marriage of'],
+      message: [() => 'Dinner will be served following the ceremony.', () => 'Your gracious presence is earnestly solicited.', c => `We would be honoured to have you witness the marriage of ${B(c)} and ${G(c)}.`],
+      closing: ['With best compliments', 'R.S.V.P.', 'Regards, the families'],
+      events: ['Wedding', 'Reception'],
+    },
+  };
+  const STYLE_ALIASES = { traditional: 'hindu', floral: 'modern', islamic: 'islamic', modern: 'modern' };
+
+  /** Wording suggestion n (cycles through combinations). Returns fields to merge into content. */
+  function suggest(style, content, n) {
+    const w = WORDING[style] || WORDING[STYLE_ALIASES[style]] || WORDING.modern;
+    n = Math.abs(n | 0);
+    const pick = (arr, k) => arr[(n + k) % arr.length];
+    const msg = pick(w.message, 1);
+    const b = (content.bride || '').split(' ')[0], g = (content.groom || '').split(' ')[0];
+    return {
+      headline: pick(w.headline, 0),
+      intro: pick(w.intro, 2),
+      message: typeof msg === 'function' ? msg(content || {}) : msg,
+      closing: pick(w.closing, 0),
+      hashtag: b && g ? `#${b}${n % 2 ? 'Weds' : 'And'}${g}` : (content.hashtag || ''),
+    };
+  }
+
+  root.WCard = { html, render, suggest, WORDING, fmtDate, fmtTime, esc };
+})(window);

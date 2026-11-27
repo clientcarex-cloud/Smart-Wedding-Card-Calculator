@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-function page_head(string $title, string $bodyClass = ''): void
+function page_head(string $title, string $bodyClass = '', string $extraHead = ''): void
 { ?>
 <!doctype html>
 <html lang="en">
@@ -13,10 +13,46 @@ function page_head(string $title, string $bodyClass = ''): void
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>💌</text></svg>">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600&family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Great+Vibes&family=Playfair+Display:ital,wght@0,600;1,500&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="assets/style.css?v=10">
+  <link rel="stylesheet" href="assets/cards.css?v=1">
+  <link rel="stylesheet" href="assets/shop.css?v=1">
+  <?= $extraHead ?>
 </head>
 <body class="<?= e($bodyClass) ?>">
+<?php if (is_viewing_as() && ($vu = current_user())): ?>
+  <div class="viewas-bar">👁️ Viewing as <b><?= e($vu['name']) ?></b> · <?= e($vu['mobile']) ?> · read-only
+    <a href="admin.php?a=exit_view">⬅ Back to Admin</a></div>
+<?php endif; ?>
+<?php }
+
+/** Top navigation for the shop, e-invite, orders and admin pages. */
+function site_nav(string $active = ''): void
+{
+    $u = current_user();
+    $links = [
+        'shop'    => ['shop.php', '🛍️', 'Cards'],
+        'einvite' => ['einvite.php', '💌', 'Free E-Invite'],
+        'calc'    => ['dashboard.php', '🧮', 'Guest Calculator'],
+        'orders'  => ['orders.php', '📦', 'My Orders'],
+    ];
+    if (is_admin($u)) $links['admin'] = ['admin.php', '🛡️', 'Admin'];
+    ?>
+<header class="site-nav">
+  <a class="sn-brand" href="shop.php"><span>💌</span><b><?= e(SITE_BRAND) ?></b></a>
+  <nav class="sn-links">
+    <?php foreach ($links as $k => [$href, $ic, $label]): ?>
+      <a href="<?= $href ?>" class="<?= $k === $active ? 'on' : '' ?>"><span><?= $ic ?></span><?= e($label) ?></a>
+    <?php endforeach; ?>
+  </nav>
+  <?php if ($u): ?>
+    <form method="post" action="logout.php" class="sn-user"><?= csrf_field() ?>
+      <span class="avatar"><?= e(mb_strtoupper(mb_substr($u['name'], 0, 1))) ?></span>
+      <button class="link-btn" title="Logout"><?= is_viewing_as() ? 'Exit view' : 'Logout' ?></button></form>
+  <?php else: ?>
+    <a class="btn btn-primary sn-login" href="index.php">Login</a>
+  <?php endif; ?>
+</header>
 <?php }
 
 function page_foot(): void

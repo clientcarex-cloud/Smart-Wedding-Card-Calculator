@@ -6,7 +6,8 @@ declare(strict_types=1);
  *  and one-time import of an old SQLite database.
  * ------------------------------------------------------------------ */
 
-const DB_TABLES = ['users', 'weddings', 'wedding_members', 'member_groups'];   // FK-safe order
+const DB_TABLES = ['users', 'weddings', 'wedding_members', 'member_groups',
+                   'card_designs', 'orders', 'einvites', 'einvite_rsvps', 'admin_log'];   // FK-safe order
 
 /* ================================================================
  *  Config — saved by setup.php NEXT TO the app folder so deploys never erase it
@@ -122,6 +123,9 @@ function schema_sql(): array
           pin_hash VARCHAR(255) NOT NULL,
           failed_attempts INT UNSIGNED NOT NULL DEFAULT 0,
           locked_until INT UNSIGNED NOT NULL DEFAULT 0,
+          is_admin TINYINT(1) NOT NULL DEFAULT 0,
+          blocked TINYINT(1) NOT NULL DEFAULT 0,
+          last_login INT UNSIGNED NOT NULL DEFAULT 0,
           created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
           UNIQUE KEY uq_mobile (mobile)
         ) $tail",
@@ -174,6 +178,109 @@ $ev          extra TEXT NULL,
           KEY idx_groups_wedding (wedding_id),
           CONSTRAINT fk_mg_wedding FOREIGN KEY (wedding_id) REFERENCES weddings(id) ON DELETE CASCADE
         ) $tail",
+        ...commerce_schema_sql(),
+    ];
+}
+
+/** Card shop, orders, free e-invites and the admin audit log. */
+function commerce_schema_sql(): array
+{
+    $tail = 'ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci';
+    return [
+        "CREATE TABLE IF NOT EXISTS card_designs (
+          id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+          title VARCHAR(100) NOT NULL,
+          category VARCHAR(30) NOT NULL DEFAULT 'wedding',
+          style VARCHAR(30) NOT NULL DEFAULT 'modern',
+          theme VARCHAR(30) NOT NULL DEFAULT 'royal',
+          description TEXT NULL,
+          price DECIMAL(10,2) NOT NULL DEFAULT 0,
+          mrp DECIMAL(10,2) NOT NULL DEFAULT 0,
+          min_qty INT UNSIGNED NOT NULL DEFAULT 50,
+          tiers VARCHAR(255) NOT NULL DEFAULT '',
+          paper VARCHAR(120) NOT NULL DEFAULT '',
+          size VARCHAR(60) NOT NULL DEFAULT '',
+          days INT UNSIGNED NOT NULL DEFAULT 7,
+          image VARCHAR(80) NULL,
+          tags VARCHAR(255) NOT NULL DEFAULT '',
+          featured TINYINT(1) NOT NULL DEFAULT 0,
+          active TINYINT(1) NOT NULL DEFAULT 1,
+          sort_order INT NOT NULL DEFAULT 0,
+          orders_count INT UNSIGNED NOT NULL DEFAULT 0,
+          created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+          KEY idx_design_active (active, sort_order)
+        ) $tail",
+
+        "CREATE TABLE IF NOT EXISTS orders (
+          id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+          code VARCHAR(16) NOT NULL,
+          user_id INT UNSIGNED NOT NULL,
+          design_id INT UNSIGNED NULL,
+          design_title VARCHAR(100) NOT NULL DEFAULT '',
+          theme VARCHAR(30) NOT NULL DEFAULT '',
+          quantity INT UNSIGNED NOT NULL,
+          unit_price DECIMAL(10,2) NOT NULL,
+          total DECIMAL(12,2) NOT NULL,
+          content MEDIUMTEXT NULL,
+          contact_name VARCHAR(80) NOT NULL DEFAULT '',
+          contact_mobile VARCHAR(20) NOT NULL DEFAULT '',
+          address TEXT NULL,
+          city VARCHAR(60) NOT NULL DEFAULT '',
+          pincode VARCHAR(12) NOT NULL DEFAULT '',
+          need_by DATE NULL,
+          notes TEXT NULL,
+          status VARCHAR(16) NOT NULL DEFAULT 'placed',
+          admin_note TEXT NULL,
+          history TEXT NULL,
+          created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+          UNIQUE KEY uq_order_code (code),
+          KEY idx_order_user (user_id),
+          KEY idx_order_status (status),
+          CONSTRAINT fk_order_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        ) $tail",
+
+        "CREATE TABLE IF NOT EXISTS einvites (
+          id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+          user_id INT UNSIGNED NOT NULL,
+          slug VARCHAR(24) NOT NULL,
+          theme VARCHAR(30) NOT NULL DEFAULT 'royal',
+          title VARCHAR(120) NOT NULL DEFAULT '',
+          content MEDIUMTEXT NULL,
+          published TINYINT(1) NOT NULL DEFAULT 1,
+          disabled TINYINT(1) NOT NULL DEFAULT 0,
+          rsvp_on TINYINT(1) NOT NULL DEFAULT 1,
+          views INT UNSIGNED NOT NULL DEFAULT 0,
+          created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+          UNIQUE KEY uq_einvite_slug (slug),
+          KEY idx_einvite_user (user_id),
+          CONSTRAINT fk_einvite_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        ) $tail",
+
+        "CREATE TABLE IF NOT EXISTS einvite_rsvps (
+          id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+          einvite_id INT UNSIGNED NOT NULL,
+          name VARCHAR(80) NOT NULL,
+          mobile VARCHAR(20) NOT NULL DEFAULT '',
+          attending TINYINT(1) NOT NULL DEFAULT 1,
+          guests INT UNSIGNED NOT NULL DEFAULT 1,
+          message VARCHAR(500) NOT NULL DEFAULT '',
+          created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          KEY idx_rsvp_invite (einvite_id),
+          CONSTRAINT fk_rsvp_invite FOREIGN KEY (einvite_id) REFERENCES einvites(id) ON DELETE CASCADE
+        ) $tail",
+
+        "CREATE TABLE IF NOT EXISTS admin_log (
+          id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+          admin_id INT UNSIGNED NOT NULL,
+          action VARCHAR(40) NOT NULL,
+          target VARCHAR(255) NOT NULL DEFAULT '',
+          ip VARCHAR(45) NOT NULL DEFAULT '',
+          created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          KEY idx_log_time (created_at)
+        ) $tail",
     ];
 }
 
@@ -182,6 +289,7 @@ function ensure_schema(PDO $pdo): void
     $have = $pdo->query("SHOW TABLES LIKE 'member_groups'")->fetchColumn();
     if (!$have) {
         foreach (schema_sql() as $sql) $pdo->exec($sql);
+        seed_designs($pdo);
         return;
     }
     migrate_schema($pdo);
@@ -191,7 +299,17 @@ function ensure_schema(PDO $pdo): void
 function migrate_schema(PDO $pdo): void
 {
     $cols = $pdo->query("SELECT CONCAT(TABLE_NAME, '.', COLUMN_NAME) FROM information_schema.COLUMNS
-        WHERE TABLE_SCHEMA = DATABASE() AND COLUMN_NAME IN ('perm_print', 'perm_live', 'live_draft', 'custom_events', 'extra', 'categories', 'category', 'sort_order', 'cards')")->fetchAll(PDO::FETCH_COLUMN);
+        WHERE TABLE_SCHEMA = DATABASE() AND COLUMN_NAME IN ('perm_print', 'perm_live', 'live_draft', 'custom_events', 'extra', 'categories', 'category', 'sort_order', 'cards', 'is_admin')")->fetchAll(PDO::FETCH_COLUMN);
+    // card shop, orders, e-invites, admin (added together; only new tables are created, nothing is changed)
+    if (!in_array('users.is_admin', $cols, true)) {
+        $pdo->exec('ALTER TABLE users ADD COLUMN is_admin TINYINT(1) NOT NULL DEFAULT 0 AFTER locked_until,
+                    ADD COLUMN blocked TINYINT(1) NOT NULL DEFAULT 0 AFTER is_admin,
+                    ADD COLUMN last_login INT UNSIGNED NOT NULL DEFAULT 0 AFTER blocked');
+    }
+    if (!$pdo->query("SHOW TABLES LIKE 'card_designs'")->fetchColumn()) {
+        foreach (commerce_schema_sql() as $sql) $pdo->exec($sql);
+        seed_designs($pdo);
+    }
     if (!in_array('weddings.categories', $cols, true)) {
         $pdo->exec('ALTER TABLE weddings ADD COLUMN categories TEXT NULL AFTER custom_events');
     }
@@ -221,6 +339,25 @@ function migrate_schema(PDO $pdo): void
         $pdo->exec("ALTER TABLE wedding_members ADD COLUMN perm_live TINYINT(1) NOT NULL DEFAULT 0 AFTER perm_print");
         perms_from_roles($pdo);
     }
+}
+
+/** A few starter designs so the shop is not empty (only when the catalog table is first created). */
+function seed_designs(PDO $pdo): void
+{
+    if ((int)$pdo->query('SELECT COUNT(*) FROM card_designs')->fetchColumn()) return;
+    $rows = [
+        ['Royal Maroon Classic', 'wedding', 'traditional', 'royal', 'Deep maroon with gold foil borders — timeless and grand.', 45, 60, 100, '300:40,500:36,1000:32', '350 GSM matte + gold foil', '7 × 10 in', 1],
+        ['Blush Floral Garden', 'wedding', 'floral', 'blush', 'Soft pink florals and watercolour petals for a dreamy celebration.', 38, 50, 100, '300:34,500:30', '300 GSM textured', '6 × 9 in', 1],
+        ['Emerald Mughal Arch', 'nikah', 'islamic', 'emerald', 'Emerald green with Mughal arches and delicate gold jaali work.', 52, 70, 100, '300:48,500:44,1000:40', '400 GSM shimmer', '7 × 10 in', 1],
+        ['Marigold Haldi', 'haldi', 'traditional', 'marigold', 'Sunny marigold yellow — perfect for Haldi, Mehndi and Manja.', 25, 35, 50, '200:22,500:19', '300 GSM matte', '5 × 7 in', 0],
+        ['Midnight Gold Luxe', 'reception', 'modern', 'midnight', 'Navy-black velvet look with luxe gold typography.', 60, 80, 100, '300:55,500:50', '450 GSM velvet touch + foil', '7 × 10 in', 1],
+        ['Ivory Minimal', 'wedding', 'modern', 'ivory', 'Clean ivory with fine lines — elegant, modern and simple.', 30, 40, 50, '300:27,500:24', '350 GSM cotton', '6 × 9 in', 0],
+        ['Lotus Temple', 'wedding', 'traditional', 'lotus', 'Saffron and lotus motifs inspired by temple art.', 42, 55, 100, '300:38,500:35', '350 GSM matte + foil', '7 × 10 in', 0],
+        ['Peacock Teal', 'engagement', 'floral', 'peacock', 'Rich teal and peacock-feather accents for engagements and sangeet.', 40, 52, 100, '300:36,500:33', '350 GSM shimmer', '6 × 9 in', 0],
+    ];
+    $st = $pdo->prepare('INSERT INTO card_designs (title, category, style, theme, description, price, mrp, min_qty, tiers, paper, size, featured, sort_order)
+                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    foreach ($rows as $i => $r) $st->execute([...$r, $i]);
 }
 
 /** Data from before per-member permissions: hosts keep everything they could do. */
@@ -275,12 +412,14 @@ function backup_db(PDO $pdo, string $reason = 'daily'): ?string
     try {
         $pdo->beginTransaction();   // consistent snapshot across all tables
         $users  = (int)$pdo->query('SELECT COUNT(*) FROM users')->fetchColumn();
+        $have   = $pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);
         $groups = (int)$pdo->query('SELECT COUNT(*) FROM member_groups')->fetchColumn();
         $gz = gzopen($tmp, 'wb6');
         gzwrite($gz, "-- Smart Wedding Cards backup " . date('Y-m-d H:i:s') . " users=$users groups=$groups\n");
         gzwrite($gz, "SET FOREIGN_KEY_CHECKS=0;\n");
-        foreach (array_reverse(DB_TABLES) as $t) gzwrite($gz, "DELETE FROM `$t`;\n");
-        foreach (DB_TABLES as $t) {
+        $tables = array_values(array_intersect(DB_TABLES, $have));
+        foreach (array_reverse($tables) as $t) gzwrite($gz, "DELETE FROM `$t`;\n");
+        foreach ($tables as $t) {
             $st = $pdo->query("SELECT * FROM `$t`");
             $batch = []; $cols = null;
             while ($row = $st->fetch()) {

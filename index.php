@@ -50,7 +50,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $st->execute([$mobile]);
             $u = $st->fetch();
 
-            if ($u && $u['locked_until'] > time()) {
+            if ($u && (int)$u['blocked'] === 1) {
+                $errors[] = 'This account is disabled. Please contact support.';
+            } elseif ($u && $u['locked_until'] > time()) {
                 $mins = (int)ceil(($u['locked_until'] - time()) / 60);
                 $errors[] = "Too many wrong attempts. Try again in $mins minute(s).";
             } elseif ($u && password_verify($pin, $u['pin_hash'])) {

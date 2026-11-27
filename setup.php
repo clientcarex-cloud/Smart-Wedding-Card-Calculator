@@ -39,6 +39,7 @@ if ($cfg = app_config()) {
         try {
             $pdo = mysql_connect_cfg($c);
             foreach (schema_sql() as $sql) $pdo->exec($sql);
+            seed_designs($pdo);
 
             // Bring over data from the old SQLite version, if any
             $hasData = (int)$pdo->query('SELECT COUNT(*) FROM users')->fetchColumn() > 0;

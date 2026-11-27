@@ -50,9 +50,21 @@ if (PHP_SAPI !== 'cli') {
 }
 
 require __DIR__ . '/db.php';   // MySQL connection, schema, backups
+require __DIR__ . '/commerce.php';   // card shop, orders, e-invites, super admin
 
 // First run on a new server: send visitors to the one-time database setup
 if (PHP_SAPI !== 'cli' && !app_config() && basename($_SERVER['SCRIPT_NAME'] ?? '') !== 'setup.php') redirect('setup.php');
+
+// "View as" by a super admin is read-only: nothing can be changed while looking at someone's account
+if (PHP_SAPI !== 'cli' && !empty($_SESSION['view_as_admin']) && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST'
+    && !in_array(basename($_SERVER['SCRIPT_NAME'] ?? ''), ['logout.php', 'admin.php'], true)) {
+    http_response_code(403);
+    if (str_contains($_SERVER['SCRIPT_NAME'] ?? '', 'api.php')) {
+        header('Content-Type: application/json');
+        exit(json_encode(['ok' => false, 'msg' => '👁️ View-only: you are viewing this account as admin.']));
+    }
+    exit('👁️ View-only: you are viewing this account as admin. <a href="admin.php?a=exit_view">Back to admin</a>');
+}
 
 /* ---------------- Weddings, roles & invites ---------------- */
 
@@ -185,7 +197,12 @@ function finish_login(array $user): never
 {
     session_regenerate_id(true);
     $_SESSION['uid'] = (int)$user['id'];
+    db()->prepare('UPDATE users SET last_login = ? WHERE id = ?')->execute([time(), (int)$user['id']]);
     ensure_own_wedding((int)$user['id'], $user['name']);
+
+    // came from the shop / e-invite page → go back there
+    $back = (string)($_SESSION['after_login'] ?? '');
+    unset($_SESSION['after_login']);
 
     if (!empty($_SESSION['pending_invite'])) {
         $wid = accept_invite($_SESSION['pending_invite'], $user);
@@ -196,7 +213,20 @@ function finish_login(array $user): never
             redirect('dashboard.php?w=' . $wid);
         }
     }
-    redirect('dashboard.php');
+    redirect(safe_back($back) ?: 'dashboard.php');
+}
+
+/** Only local pages of this app (e.g. "design.php?id=3") are allowed as a return target. */
+function safe_back(string $p): string
+{
+    return preg_match('#^[a-z_]+\.php(\?[A-Za-z0-9_=&%.+\-]*)?$#', $p) ? $p : '';
+}
+
+/** Send to login and come back to $back afterwards. */
+function login_then(string $back): never
+{
+    $_SESSION['after_login'] = safe_back($back);
+    redirect('index.php');
 }
 
 function base_url(): string
@@ -253,9 +283,11 @@ function current_user(): ?array
     if (empty($_SESSION['uid'])) return null;
     static $user = null;
     if ($user === null) {
-        $st = db()->prepare('SELECT id, name, mobile FROM users WHERE id = ?');
+        $st = db()->prepare('SELECT id, name, mobile, is_admin, blocked FROM users WHERE id = ?');
         $st->execute([$_SESSION['uid']]);
         $user = $st->fetch() ?: null;
+        // blocked accounts are signed out (an admin may still view them)
+        if ($user && (int)$user['blocked'] === 1 && empty($_SESSION['view_as_admin'])) $user = null;
         if (!$user) unset($_SESSION['uid']);
     }
     return $user;

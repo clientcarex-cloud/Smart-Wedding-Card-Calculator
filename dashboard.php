@@ -361,6 +361,13 @@ page_head($w['name'] . ' · ' . APP_NAME, 'app-page');
       <button class="menu-btn owner-only" id="renameBtn">✏️<span>Rename list</span></button>
       <button class="menu-btn not-owner" id="leaveBtn">🚪<span>Leave list</span></button>
     </div>
+    <div class="sub-lbl">Cards &amp; invites</div>
+    <div class="menu-grid">
+      <a class="menu-btn" href="shop.php">🛍️<span>Shop printed cards</span></a>
+      <a class="menu-btn" href="einvite.php">💌<span>Free e-invite</span></a>
+      <a class="menu-btn" href="orders.php">📦<span>My orders</span></a>
+      <?php if (is_admin($user)): ?><a class="menu-btn" href="admin.php">🛡️<span>Super Admin</span></a><?php endif; ?>
+    </div>
     <form method="post" action="logout.php" class="logout">
       <?= csrf_field() ?>
       <button class="btn btn-soft btn-block">🔓 Logout (<?= e($user['name']) ?>)</button>

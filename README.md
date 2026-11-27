@@ -16,6 +16,29 @@ Mobile-friendly PHP app to count wedding invitation cards and guests per functio
   📋 paste many lines or load a CSV (re-import updates existing names), ☑️ select many → change functions or delete.
 - Table view, share summary, CSV export, print.
 
+## 🛍️ Card shop, free e-invites & Super Admin
+- **Card shop** (`shop.php`, open to everyone): browse designs by function / style, search, sort.
+  Open a design → type names → **✨ Smart wording** writes the invitation (Islamic, Hindu, Christian, Sikh,
+  Modern, Formal; 🎲 for another version) → **live preview** as you type → try other colours →
+  choose quantity (bulk prices drop automatically; **🧮 Use my guest list** fills the exact card count) →
+  delivery details → order. No online payment: you confirm price & proof on WhatsApp.
+- **My Orders** (`orders.php`): status timeline (placed → confirmed → proof → printing → shipped → delivered),
+  your message from the team, cancel while not yet confirmed.
+- **Free online invitation** (`einvite.php`): same editor, publish free, share on WhatsApp / link / QR.
+  Guests get a page with an envelope opening, countdown, map, add-to-calendar and **RSVP**; you see replies and guest totals.
+- **🛡️ Master Super Admin** (`admin.php`): overview (users, lists, orders, revenue, e-invites, RSVPs, 14-day chart),
+  users (search, **👁️ View as** — see the app exactly as that user does, read-only and invisible to them —
+  block / unblock, make admin, set a new PIN), orders (status, final price, note to customer, CSV export),
+  **catalog listing** (add / edit / hide designs: price, MRP, min qty, bulk prices, paper, size, photo, bestseller),
+  e-invites (disable abusive ones) and an **audit log** of every admin action, including each View as.
+
+**Make yourself super admin** (once, after registering in the app):
+```bash
+php tools/admin.php grant 98XXXXXXXX
+```
+`php tools/admin.php list` shows admins; after that you can promote others from the admin panel.
+Uploaded design photos are kept in `wedding-cards-data/uploads/` (outside the app folder, like backups).
+
 ## Requirements
 - PHP 8.1+ with `pdo_mysql` (enabled on almost every host)
 - MySQL 5.7+ or MariaDB 10.3+

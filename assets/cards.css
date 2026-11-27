@@ -1,0 +1,93 @@
+/* ============================================================
+   Weds Card — invitation card themes (sizes scale with card width)
+   ============================================================ */
+.wc {
+  --bg: #5e1530; --bg2: #3d0b1f; --ink: #fbe9d0; --acc: #e2b65c; --soft: rgba(255,255,255,.75);
+  --fn-script: 'Great Vibes', cursive; --fn-head: 'Cinzel', 'Playfair Display', serif; --fn-body: 'Cormorant Garamond', Georgia, serif;
+  container-type: inline-size;
+  position: relative; width: 100%; aspect-ratio: 5 / 7; overflow: hidden; border-radius: 6px;
+  color: var(--ink); background: linear-gradient(160deg, var(--bg), var(--bg2));
+  box-shadow: 0 30px 60px -25px rgba(0,0,0,.45), 0 2px 6px rgba(0,0,0,.12);
+  font-family: var(--fn-body); text-align: center; isolation: isolate;
+}
+.wc-bg { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+.wc-has-img .wc-bg { background: var(--wc-img) center / cover no-repeat; opacity: .28; }
+.wc-frame { position: absolute; inset: 3.2cqw; border: .45cqw solid var(--acc); outline: .2cqw solid var(--acc); outline-offset: -1.6cqw; border-radius: 1cqw; }
+.wc-corner { position: absolute; width: 9cqw; height: 9cqw; border: .6cqw solid var(--acc); }
+.wc-corner.tl { top: -1cqw; left: -1cqw; border-right: 0; border-bottom: 0; border-radius: 2cqw 0 0 0; }
+.wc-corner.tr { top: -1cqw; right: -1cqw; border-left: 0; border-bottom: 0; border-radius: 0 2cqw 0 0; }
+.wc-corner.bl { bottom: -1cqw; left: -1cqw; border-right: 0; border-top: 0; border-radius: 0 0 0 2cqw; }
+.wc-corner.br { bottom: -1cqw; right: -1cqw; border-left: 0; border-top: 0; border-radius: 0 0 2cqw 0; }
+.wc-in {
+  position: absolute; inset: 4cqw 6cqw; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 1.6cqw; overflow: hidden;
+}
+.wc-headline { font-family: var(--fn-head); font-size: 3.1cqw; letter-spacing: .08em; color: var(--acc); line-height: 1.45; text-transform: none; }
+.wc-orn { width: 52cqw; color: var(--acc); line-height: 0; }
+.wc-orn svg { width: 100%; height: auto; }
+.wc-orn-b { transform: rotate(180deg); width: 40cqw; }
+.wc-intro { font-size: 3.4cqw; font-style: italic; color: var(--soft); line-height: 1.35; max-width: 78cqw; }
+.wc-names { display: flex; flex-direction: column; align-items: center; line-height: 1; margin: .6cqw 0; }
+.wc-n { font-family: var(--fn-script); font-size: 10.5cqw; color: var(--acc); text-shadow: 0 .3cqw 1cqw rgba(0,0,0,.18); }
+.wc-amp { font-family: var(--fn-head); font-size: 4cqw; margin: .4cqw 0; color: var(--ink); }
+.wc-fam { font-size: 2.8cqw; color: var(--soft); display: grid; gap: .3cqw; line-height: 1.3; }
+.wc-fam i { font-size: 2.4cqw; opacity: .8; }
+.wc-msg { font-size: 3.1cqw; line-height: 1.4; max-width: 80cqw; }
+.wc-events { display: flex; flex-wrap: wrap; justify-content: center; gap: 1.4cqw 3cqw; width: 100%; margin-top: .6cqw; }
+.wc-ev { flex: 1 1 36%; max-width: 46%; display: grid; gap: .3cqw; padding: 1.2cqw 1.4cqw; border-top: .2cqw solid var(--acc); border-bottom: .2cqw solid var(--acc); }
+.wc-ev b { font-family: var(--fn-head); font-size: 3.2cqw; letter-spacing: .06em; color: var(--acc); font-weight: 600; }
+.wc-ev span { font-size: 2.6cqw; line-height: 1.25; }
+.wc-ev .wc-venue { font-style: italic; color: var(--soft); }
+.wc-events:has(.wc-ev:only-child) .wc-ev { max-width: 80%; }
+.wc-many .wc-ev { flex-basis: 28%; max-width: 31%; padding: .8cqw; }
+.wc-many .wc-ev b { font-size: 2.8cqw; } .wc-many .wc-ev span { font-size: 2.2cqw; }
+.wc-many .wc-n { font-size: 9cqw; } .wc-many .wc-msg { font-size: 2.7cqw; }
+.wc-rsvp { font-size: 2.6cqw; color: var(--soft); }
+.wc-closing { font-size: 3cqw; font-style: italic; }
+.wc-tag { font-family: var(--fn-head); font-size: 2.6cqw; letter-spacing: .1em; color: var(--acc); }
+
+/* ---------- Themes ---------- */
+.wc-royal { --bg: #6d1a39; --bg2: #3a0a1d; --ink: #fbe9d0; --acc: #e2b65c; }
+.wc-royal .wc-bg { background-image: radial-gradient(circle at 50% 0, rgba(226,182,92,.25), transparent 55%), repeating-linear-gradient(45deg, rgba(255,255,255,.025) 0 2px, transparent 2px 12px); }
+
+.wc-blush { --bg: #fff3f6; --bg2: #fbdbe5; --ink: #5a2238; --acc: #c2547a; --soft: #8a4d63; }
+.wc-blush .wc-bg { background:
+  radial-gradient(circle at 0 0, rgba(240,150,180,.55) 0, transparent 30%), radial-gradient(circle at 100% 100%, rgba(240,150,180,.55) 0, transparent 30%),
+  radial-gradient(circle at 100% 0, rgba(255,210,170,.5) 0, transparent 22%), radial-gradient(circle at 0 100%, rgba(255,210,170,.5) 0, transparent 22%); }
+.wc-blush .wc-frame { border-width: .25cqw; outline-color: rgba(194,84,122,.45); border-radius: 50cqw 50cqw 2cqw 2cqw / 18cqw 18cqw 2cqw 2cqw; }
+.wc-blush .wc-corner { display: none; }
+
+.wc-emerald { --bg: #12604a; --bg2: #0a3328; --ink: #f6efd9; --acc: #e7c56b; }
+.wc-emerald .wc-bg { background-image: radial-gradient(circle, rgba(231,197,107,.14) 1.5px, transparent 1.6px); background-size: 5cqw 5cqw; }
+.wc-emerald .wc-frame { border-radius: 50cqw 50cqw 1cqw 1cqw / 22cqw 22cqw 1cqw 1cqw; }
+.wc-emerald .wc-corner.tl, .wc-emerald .wc-corner.tr { display: none; }
+
+.wc-marigold { --bg: #ffd25a; --bg2: #ffab2e; --ink: #5b230a; --acc: #b4410f; --soft: #7a3510; }
+.wc-marigold .wc-bg { background: radial-gradient(circle at 50% 50%, rgba(255,255,255,.45), transparent 60%),
+  radial-gradient(circle at 0 0, #ff8a00 0 7cqw, transparent 7.2cqw), radial-gradient(circle at 100% 0, #ff8a00 0 7cqw, transparent 7.2cqw),
+  radial-gradient(circle at 0 100%, #ff8a00 0 7cqw, transparent 7.2cqw), radial-gradient(circle at 100% 100%, #ff8a00 0 7cqw, transparent 7.2cqw); }
+.wc-marigold .wc-frame { border-style: dashed; border-width: .5cqw; }
+
+.wc-midnight { --bg: #1b2440; --bg2: #0a0e1b; --ink: #ece4d2; --acc: #d8b46a; --soft: rgba(236,228,210,.7); }
+.wc-midnight .wc-bg { background: radial-gradient(circle at 50% -10%, rgba(216,180,106,.22), transparent 50%),
+  radial-gradient(1px 1px at 20% 30%, #fff8, transparent), radial-gradient(1px 1px at 80% 20%, #fff8, transparent), radial-gradient(1px 1px at 60% 80%, #fff6, transparent), radial-gradient(1px 1px at 30% 75%, #fff6, transparent); }
+.wc-midnight .wc-frame { outline: none; border-width: .2cqw; }
+.wc-midnight .wc-corner { border-width: .3cqw; width: 14cqw; height: 14cqw; }
+
+.wc-ivory { --bg: #fdfaf3; --bg2: #f3ecdd; --ink: #2f2b26; --acc: #3d3a35; --soft: #6c655b; --fn-head: 'Playfair Display', serif; }
+.wc-ivory .wc-frame { border-width: .15cqw; outline: .15cqw solid var(--acc); outline-offset: -1.2cqw; border-radius: 0; }
+.wc-ivory .wc-corner { display: none; }
+.wc-ivory .wc-n { font-family: 'Playfair Display', serif; font-style: italic; font-size: 8.5cqw; }
+
+.wc-lotus { --bg: #fff3e0; --bg2: #ffdcb5; --ink: #5a1d0a; --acc: #c4501c; --soft: #8a4520; }
+.wc-lotus .wc-bg { background: repeating-radial-gradient(circle at 50% 120%, rgba(196,80,28,.07) 0 2cqw, transparent 2cqw 4cqw); }
+.wc-lotus .wc-frame { border-width: .8cqw; border-style: double; border-color: var(--acc); }
+
+.wc-peacock { --bg: #0f6b73; --bg2: #073a40; --ink: #eef8f2; --acc: #f2c14e; --soft: rgba(238,248,242,.75); }
+.wc-peacock .wc-bg { background: radial-gradient(ellipse at 50% 110%, rgba(80,40,140,.55), transparent 55%), radial-gradient(circle at 50% 0, rgba(242,193,78,.18), transparent 45%); }
+.wc-peacock .wc-frame { border-radius: 4cqw; }
+
+/* thumbnail mode: hide the long text so tiny cards stay clean */
+.wc-thumb .wc-msg, .wc-thumb .wc-fam, .wc-thumb .wc-rsvp, .wc-thumb .wc-events, .wc-thumb .wc-intro { display: none; }
+.wc-thumb .wc-n { font-size: 13cqw; }
+.wc-thumb .wc-headline { font-size: 3.6cqw; }
