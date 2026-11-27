@@ -27,8 +27,7 @@ $st = db()->prepare('SELECT w.id, w.name, w.owner_id, m.role FROM wedding_member
 $st->execute([$uid, $uid]);
 $lists = $st->fetchAll();
 
-$events = [];
-foreach (EVENTS as $k => [$label, $emoji, $cls]) $events[] = ['key' => $k, 'label' => $label, 'emoji' => $emoji, 'cls' => $cls];
+$events = events_public(events_for($w));
 
 $boot = [
     'wid'    => $wid,
@@ -57,6 +56,7 @@ page_head($w['name'] . ' · ' . APP_NAME, 'app-page');
 </div>
 
 <main class="app">
+  <div class="print-title" id="printTitle"></div>
   <section class="hero">
     <div>
       <div class="hero-label">💌 Total Cards</div>
@@ -190,7 +190,7 @@ page_head($w['name'] . ' · ' . APP_NAME, 'app-page');
       <button type="button" class="icon-btn xs" data-close aria-label="Close">✖️</button>
     </div>
     <p class="hint">One group per line: <b>Name, Members</b><br>
-      or full: <b>Name, Members, Manja, Sanchak, Shadi, Valima</b><br>
+      or full: <b>Name, Members, <span id="bulkCols">Manja, Sanchak, Shadi, Valima</span></b><br>
       <span class="muted">e.g. <code>Fahad Friends, 20, 0, 5, 10, 20</code> · use <code>no</code> or <code>-</code> for No</span></p>
     <textarea id="bulkText" rows="7" placeholder="Fahad Friends, 20&#10;Ayesha Family, 12&#10;Office Team, 35, no, 10, 35, 35"></textarea>
     <div class="bulk-row">
@@ -254,6 +254,43 @@ page_head($w['name'] . ' · ' . APP_NAME, 'app-page');
   </div>
 </div>
 
+<!-- ============ Functions (built-in + custom) ============ -->
+<div class="sheet-backdrop" data-sheet="functions" hidden>
+  <form class="sheet" id="fnForm" novalidate>
+    <div class="sheet-head">
+      <h2>🎉 Functions</h2>
+      <button type="button" class="icon-btn xs" data-close aria-label="Close">✖️</button>
+    </div>
+    <div class="fn-list" id="fnList"></div>
+    <div class="sub-lbl">Add a new function</div>
+    <div class="fn-add">
+      <input type="text" id="fnEmoji" class="fn-emoji" value="🎉" maxlength="8" aria-label="Icon (emoji)" autocomplete="off">
+      <input type="text" id="fnLabel" class="fn-label" placeholder="e.g. Mehndi, Haldi, Reception" maxlength="24" autocomplete="off" enterkeyhint="done">
+      <button class="btn btn-primary" type="submit">➕ Add</button>
+    </div>
+    <div class="form-msg" id="fnMsg" role="status"></div>
+    <p class="muted small">New functions appear for everyone on this list: in the add / edit popup, totals, filters, print and CSV.</p>
+  </form>
+</div>
+
+<!-- ============ Print: choose a design ============ -->
+<div class="sheet-backdrop" data-sheet="print" hidden>
+  <div class="sheet">
+    <div class="sheet-head">
+      <h2>🖨️ Print</h2>
+      <button type="button" class="icon-btn xs" data-close aria-label="Close">✖️</button>
+    </div>
+    <button class="print-opt" data-print="default">
+      <span class="po-icon">🎨</span>
+      <span><b>Default</b><small>Total cards, function cards and the full table, in colour</small></span>
+    </button>
+    <button class="print-opt" data-print="table">
+      <span class="po-icon">📊</span>
+      <span><b>Table only</b><small>Minimal, like Excel — every group with all numbers and a total row</small></span>
+    </button>
+  </div>
+</div>
+
 <!-- ============ Menu ============ -->
 <div class="sheet-backdrop" data-sheet="menu" hidden>
   <div class="sheet">
@@ -276,7 +313,8 @@ page_head($w['name'] . ' · ' . APP_NAME, 'app-page');
       <button class="menu-btn" id="viewToggle">📑<span>Table view</span></button>
       <button class="menu-btn" id="shareBtn">📤<span>Share summary</span></button>
       <a class="menu-btn print-only" href="export.php?w=<?= $wid ?>">📄<span>Export CSV</span></a>
-      <button class="menu-btn print-only" onclick="window.print()">🖨️<span>Print</span></button>
+      <button class="menu-btn print-only" data-open="print">🖨️<span>Print</span></button>
+      <button class="menu-btn host-only" data-open="functions">🎉<span>Functions</span></button>
       <button class="menu-btn owner-only" id="renameBtn">✏️<span>Rename list</span></button>
       <button class="menu-btn not-owner" id="leaveBtn">🚪<span>Leave list</span></button>
     </div>
@@ -291,6 +329,6 @@ page_head($w['name'] . ' · ' . APP_NAME, 'app-page');
 
 <script>window.BOOT = <?= json_encode($boot, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="assets/dashboard.js?v=5"></script>
+<script src="assets/dashboard.js?v=6"></script>
 </body>
 </html>

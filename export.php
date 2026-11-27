@@ -9,6 +9,8 @@ if (!$w['can_print']) { flash('err', 'Ask the owner for 🖨️ Print permission
 $st = db()->prepare('SELECT * FROM member_groups WHERE wedding_id = ? ORDER BY name');
 $st->execute([$w['id']]);
 $groups = $st->fetchAll();
+$EV = events_for($w);
+$rows = array_map(fn($g) => group_events($g, $EV), $groups);
 
 header('Content-Type: text/csv; charset=utf-8');
 header('Content-Disposition: attachment; filename="wedding-cards-' . date('Y-m-d') . '.csv"');
@@ -17,7 +19,7 @@ $out = fopen('php://output', 'w');
 fwrite($out, "\xEF\xBB\xBF"); // UTF-8 BOM so Excel shows names correctly
 
 $head = ['Member Group Name', 'Members'];
-foreach (EVENTS as [$label]) $head[] = $label;
+foreach ($EV as $e) $head[] = $e['label'];
 $head[] = 'Cards';
 fputcsv($out, $head, ',', '"', '');
 
@@ -25,10 +27,10 @@ fputcsv($out, $head, ',', '"', '');
 $safe = fn(string $v) => preg_match('/^[=+\-@\t\r]/', $v) ? "'" . $v : $v;
 
 $tot = ['members' => 0];
-foreach ($groups as $g) {
+foreach ($groups as $i => $g) {
     $row = [$safe($g['name']), (int)$g['members']];
-    foreach (array_keys(EVENTS) as $k) {
-        $row[] = $g["{$k}_on"] ? 'Yes (' . (int)$g["{$k}_count"] . ')' : 'No';
+    foreach (array_keys($EV) as $k) {
+        $row[] = $rows[$i]["{$k}_on"] ? 'Yes (' . $rows[$i]["{$k}_count"] . ')' : 'No';
     }
     $row[] = 1;
     fputcsv($out, $row, ',', '"', '');
@@ -36,9 +38,10 @@ foreach ($groups as $g) {
 }
 
 $foot = ['TOTAL', $tot['members']];
-foreach (array_keys(EVENTS) as $k) {
-    $cards  = count(array_filter($groups, fn($g) => (int)$g["{$k}_on"] === 1));
-    $guests = array_sum(array_map(fn($g) => (int)$g["{$k}_count"], $groups));
+foreach (array_keys($EV) as $k) {
+    // a function with 0 guests does not need a card
+    $cards  = count(array_filter($rows, fn($r) => $r["{$k}_on"] && $r["{$k}_count"] > 0));
+    $guests = array_sum(array_map(fn($r) => $r["{$k}_count"], $rows));
     $foot[] = "$cards cards / $guests guests";
 }
 $foot[] = count($groups);

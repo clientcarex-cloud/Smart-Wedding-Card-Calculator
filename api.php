@@ -28,6 +28,8 @@ $wid = (int)($_GET['w'] ?? 0);
 $w   = wedding_for($wid, $uid);
 if (!$w) fail('You are not a member of this list.', 403);
 
+$EV = events_for($w);       // built-in + this list's custom functions
+
 const LIVE_TIMEOUT = 45;   // live ends if the host disappears this long
 const ONLINE_WINDOW = 12;  // seconds a member counts as "watching"
 
@@ -77,11 +79,7 @@ if ($a === 'sync') {
     foreach ($st as $g) {
         $row = ['id' => (int)$g['id'], 'name' => $g['name'], 'members' => (int)$g['members'],
                 'u' => $g['updated_at'], 'by' => (string)$g['by_name']];
-        foreach (array_keys(EVENTS) as $k) {
-            $row["{$k}_on"]    = (int)$g["{$k}_on"];
-            $row["{$k}_count"] = (int)$g["{$k}_count"];
-        }
-        $groups[] = $row;
+        $groups[] = $row + group_events($g, $EV);
     }
 
     $st = db()->prepare('SELECT u.id, u.name, m.role, m.perm_print, m.perm_live, m.last_seen FROM wedding_members m JOIN users u ON u.id = m.user_id
@@ -106,6 +104,7 @@ if ($a === 'sync') {
             'can_print' => $w['can_print'], 'can_live' => $w['can_live'],
             'invite' => $w['can_edit'] ? base_url() . '/join.php?code=' . $w['invite_code'] : null,
         ],
+        'events'  => events_public($EV),
         'groups'  => $groups,
         'members' => $members,
     ]);
@@ -131,20 +130,30 @@ function end_live_of(int $wid, int $target): void
     db()->prepare('UPDATE weddings SET live_by = NULL, live_since = 0, live_draft = NULL WHERE id = ? AND live_by = ?')->execute([$wid, $target]);
 }
 
-/** Turn incoming group data into clean DB columns. */
-function group_cols(array $g): array
+/** Turn incoming group data into clean DB columns (custom functions go into the `extra` JSON column). */
+function group_cols(array $g, array $events): array
 {
     $name    = trim((string)($g['name'] ?? ''));
     $members = max(0, min(100000, (int)($g['members'] ?? 0)));
     if ($name === '' || mb_strlen($name) > 80) fail('Please enter a group name (max 80 characters).');
     if ($members < 1) fail('Members must be at least 1.');
     $cols = ['name' => $name, 'members' => $members];
-    foreach (array_keys(EVENTS) as $k) {
+    $extra = [];
+    foreach ($events as $k => $e) {
         $on = !empty($g["{$k}_on"]) ? 1 : 0;
+        $n  = $on ? max(0, min($members, (int)($g["{$k}_count"] ?? 0))) : 0;
+        if ($e['custom']) { if ($on) $extra[$k] = [1, $n]; continue; }
         $cols["{$k}_on"]    = $on;
-        $cols["{$k}_count"] = $on ? max(0, min($members, (int)($g["{$k}_count"] ?? 0))) : 0;
+        $cols["{$k}_count"] = $n;
     }
+    $cols['extra'] = $extra ? json_encode($extra) : null;
     return $cols;
+}
+
+/** A stored group as form input (name, members, k_on, k_count …). */
+function group_input(array $g, array $events): array
+{
+    return ['name' => $g['name'], 'members' => (int)$g['members']] + group_events($g, $events);
 }
 
 function insert_group(int $wid, int $uid, array $cols): void
@@ -178,7 +187,7 @@ $pdo = db();
 switch ($a) {
     case 'save': {
         $requireEdit();
-        $cols = group_cols($in);
+        $cols = group_cols($in, $EV);
         $id = (int)($in['id'] ?? 0);
         if ($id > 0) {
             if (!update_group($wid, $uid, $id, $cols)) fail('This group no longer exists.');
@@ -207,18 +216,21 @@ switch ($a) {
     case 'bulk_update': {
         $requireEdit();
         $ids = array_values(array_filter(array_map('intval', (array)($in['ids'] ?? []))));
-        $changes = array_intersect_key((array)($in['changes'] ?? []), EVENTS);
+        $changes = array_filter(array_intersect_key((array)($in['changes'] ?? []), $EV), fn($m) => $m === 'all' || $m === 'none');
         if (!$ids || !$changes) fail('Nothing to change.');
-        $set = [];
-        foreach ($changes as $k => $mode) {
-            if ($mode === 'all')  $set[] = "{$k}_on = 1, {$k}_count = members";
-            if ($mode === 'none') $set[] = "{$k}_on = 0, {$k}_count = 0";
-        }
-        if (!$set) fail('Nothing to change.');
         $pdo->beginTransaction();
-        $st = $pdo->prepare('UPDATE member_groups SET ' . implode(', ', $set) . ', updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND wedding_id = ?');
+        $get = $pdo->prepare('SELECT * FROM member_groups WHERE id = ? AND wedding_id = ? FOR UPDATE');
         $n = 0;
-        foreach ($ids as $id) { $st->execute([$uid, $id, $wid]); $n += $st->rowCount(); }
+        foreach ($ids as $id) {
+            $get->execute([$id, $wid]);
+            if (!$g = $get->fetch()) continue;
+            $d = group_input($g, $EV);
+            foreach ($changes as $k => $mode) {
+                $d["{$k}_on"]    = $mode === 'all' ? 1 : 0;
+                $d["{$k}_count"] = $mode === 'all' ? $d['members'] : 0;
+            }
+            $n += update_group($wid, $uid, $id, group_cols($d, $EV));
+        }
         touch_wedding($wid, "$me updated $n groups");
         $pdo->commit();
         out(['ok' => true, 'msg' => "$n groups updated"]);
@@ -229,7 +241,7 @@ switch ($a) {
         $requireEdit();
         $lines = preg_split('/\r\n|\r|\n/', (string)($in['text'] ?? ''));
         if (count($lines) > 3000) fail('Please import at most 3000 lines at a time.');
-        $defaults   = array_intersect_key((array)($in['defaults'] ?? []), EVENTS);
+        $defaults   = array_intersect_key((array)($in['defaults'] ?? []), $EV);
         $onExisting = ($in['existing'] ?? 'update') === 'skip' ? 'skip' : 'update';
 
         $existing = [];
@@ -253,19 +265,20 @@ switch ($a) {
                 || ($membersRaw !== '' && !preg_match('/^\d+$/', $membersRaw))) { $skipped++; continue; }
 
             $members = max(1, min(100000, (int)($membersRaw ?: 1)));
-            $cols = ['name' => $name, 'members' => $members];
+            $d = ['name' => $name, 'members' => $members];
             $i = 2;
-            foreach (array_keys(EVENTS) as $k) {
+            foreach (array_keys($EV) as $k) {
                 if (count($f) > 2) {
                     [$on, $count] = parse_event($f[$i] ?? '', $members);
                 } else {
                     $on = ($defaults[$k] ?? false) ? 1 : 0;
                     $count = $on ? $members : 0;
                 }
-                $cols["{$k}_on"] = $on;
-                $cols["{$k}_count"] = $count;
+                $d["{$k}_on"] = $on;
+                $d["{$k}_count"] = $count;
                 $i++;
             }
+            $cols = group_cols($d, $EV);
 
             $key = mb_strtolower($name);
             if (isset($existing[$key])) {
@@ -293,7 +306,7 @@ switch ($a) {
             $m = max(1, min(100000, (int)($g['members'] ?? 1)));
             $d = ['id' => max(0, (int)($g['id'] ?? 0)), 'name' => mb_substr(trim((string)($g['name'] ?? '')), 0, 80),
                   'members' => $m, 'pos' => mb_substr((string)($g['pos'] ?? ''), 0, 20)];
-            foreach (array_keys(EVENTS) as $k) {
+            foreach (array_keys($EV) as $k) {
                 $on = !empty($g["{$k}_on"]);
                 $d["{$k}_on"] = $on ? 1 : 0;
                 $d["{$k}_count"] = $on ? max(0, min($m, (int)($g["{$k}_count"] ?? 0))) : 0;
@@ -364,6 +377,64 @@ switch ($a) {
         $pdo->prepare('UPDATE weddings SET name = ? WHERE id = ?')->execute([$name, $wid]);
         touch_wedding($wid, "Renamed to “{$name}”");
         out(['ok' => true, 'msg' => 'Renamed']);
+    }
+
+    /* Custom functions: add / edit / delete (built-in ones stay) */
+    case 'fn_add':
+    case 'fn_edit': {
+        $requireEdit();
+        $label = trim(preg_replace('/\s+/u', ' ', (string)($in['label'] ?? '')));
+        $emoji = trim((string)($in['emoji'] ?? '')) ?: '🎉';
+        if ($label === '' || mb_strlen($label) > 24) fail('Function name must be 1–24 characters.');
+        if (mb_strlen($emoji) > 8 || preg_match('/[<>"\'&\s]/u', $emoji)) fail('Please use one emoji as the icon.');
+        $key = (string)($in['key'] ?? '');
+        foreach ($EV as $k => $e) {
+            if ($k !== $key && mb_strtolower($e['label']) === mb_strtolower($label)) fail("“{$label}” already exists.");
+        }
+        $pdo->beginTransaction();
+        $st = $pdo->prepare('SELECT * FROM weddings WHERE id = ? FOR UPDATE');
+        $st->execute([$wid]);
+        $list = custom_events($st->fetch());
+        if ($a === 'fn_add') {
+            if (count($list) >= MAX_CUSTOM_EVENTS) { $pdo->rollBack(); fail('You can add up to ' . MAX_CUSTOM_EVENTS . ' extra functions.'); }
+            $list[] = ['k' => 'c' . bin2hex(random_bytes(4)), 'l' => $label, 'e' => $emoji];
+            $msg = "$me added function “{$label}”";
+        } else {
+            $i = array_search($key, array_column($list, 'k'), true);
+            if ($i === false) { $pdo->rollBack(); fail('Only added functions can be changed.'); }
+            $list[$i]['l'] = $label; $list[$i]['e'] = $emoji;
+            $msg = "$me renamed a function to “{$label}”";
+        }
+        $pdo->prepare('UPDATE weddings SET custom_events = ? WHERE id = ?')->execute([json_encode($list, JSON_UNESCAPED_UNICODE), $wid]);
+        touch_wedding($wid, $msg);
+        $pdo->commit();
+        out(['ok' => true, 'msg' => $a === 'fn_add' ? "$emoji $label added" : 'Function updated']);
+    }
+
+    case 'fn_delete': {
+        $requireEdit();
+        $key = (string)($in['key'] ?? '');
+        $pdo->beginTransaction();
+        $st = $pdo->prepare('SELECT * FROM weddings WHERE id = ? FOR UPDATE');
+        $st->execute([$wid]);
+        $list = custom_events($st->fetch());
+        $i = array_search($key, array_column($list, 'k'), true);
+        if ($i === false) { $pdo->rollBack(); fail('Only added functions can be deleted.'); }
+        $label = $list[$i]['l'];
+        array_splice($list, $i, 1);
+        $pdo->prepare('UPDATE weddings SET custom_events = ? WHERE id = ?')->execute([$list ? json_encode($list, JSON_UNESCAPED_UNICODE) : null, $wid]);
+        // remove its counts from every group of this list
+        $get = $pdo->prepare("SELECT id, extra FROM member_groups WHERE wedding_id = ? AND extra LIKE ?");
+        $get->execute([$wid, '%"' . $key . '"%']);
+        $put = $pdo->prepare('UPDATE member_groups SET extra = ?, updated_at = updated_at WHERE id = ?');
+        foreach ($get->fetchAll() as $g) {
+            $x = json_decode((string)$g['extra'], true) ?: [];
+            unset($x[$key]);
+            $put->execute([$x ? json_encode($x) : null, $g['id']]);
+        }
+        touch_wedding($wid, "$me deleted function “{$label}”");
+        $pdo->commit();
+        out(['ok' => true, 'msg' => "“{$label}” deleted"]);
     }
 
     case 'reset_invite': {

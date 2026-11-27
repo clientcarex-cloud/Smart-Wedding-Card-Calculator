@@ -2,7 +2,9 @@
 (function () {
   'use strict';
   const B = window.BOOT;
-  const EV = B.events;                       // [{key,label,emoji,cls}]
+  let EV = B.events;                         // [{key,label,emoji,cls,custom}] — built-in + this list's own
+  // A function counts a card only when at least 1 guest is invited (0 = no card needed)
+  const inv = (g, k) => !!g[k + '_on'] && g[k + '_count'] > 0;
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -89,6 +91,12 @@
   function applyFull(d) {
     const first = !S.loaded;
     S.wedding = d.wedding; S.groups = d.groups; S.members = d.members;
+    if (d.events && JSON.stringify(d.events) !== JSON.stringify(EV)) {
+      EV = d.events;
+      const fk = filter.replace(/^no_/, '');
+      if (filter !== 'all' && !EV.some(e => e.key === fk)) filter = 'all';
+      buildEvUI();
+    }
     const changed = new Set();
     if (!first) d.groups.forEach(g => { if (prevU.get(g.id) !== g.u) changed.add(g.id); });
     prevU = new Map(d.groups.map(g => [g.id, g.u]));
@@ -141,12 +149,13 @@
   });
 
   /* ---------------- Stats ---------------- */
-  function stats() {
-    const s = { cards: S.groups.length, members: 0 };
+  function stats(arr) {
+    arr = arr || S.groups;
+    const s = { cards: arr.length, members: 0 };
     EV.forEach(e => (s[e.key] = { cards: 0, guests: 0 }));
-    for (const g of S.groups) {
+    for (const g of arr) {
       s.members += g.members;
-      for (const e of EV) if (g[e.key + '_on']) { s[e.key].cards++; s[e.key].guests += g[e.key + '_count']; }
+      for (const e of EV) if (g[e.key + '_on']) { s[e.key].guests += g[e.key + '_count']; if (inv(g, e.key)) s[e.key].cards++; }
     }
     return s;
   }
@@ -189,7 +198,7 @@
     if (query) arr = arr.filter(g => g.name.toLowerCase().includes(query));
     if (filter !== 'all') {
       const not = filter.startsWith('no_'), k = not ? filter.slice(3) : filter;
-      arr = arr.filter(g => not ? !g[k + '_on'] : !!g[k + '_on']);
+      arr = arr.filter(g => not ? !inv(g, k) : inv(g, k));
     }
     arr = arr.slice();
     if (sortBy === 'az') arr.sort((a, b) => a.name.localeCompare(b.name));
@@ -199,7 +208,6 @@
   }
 
   /* ---------------- List (fast for 500+) ---------------- */
-  $('#legend').innerHTML = EV.map(e => `<span title="${esc(e.label)}">${e.emoji}</span>`).join('');
 
   function rowHtml(g, flash) {
     const badges = EV.map(e => g[e.key + '_on']
@@ -227,17 +235,39 @@
     if (tableOn) { renderTable(arr); $('#more').hidden = true; return; }
     const shown = arr.slice(0, limit);
     $('#list').innerHTML = shown.map(g => rowHtml(g, changed && changed.has(g.id))).join('')
-      + (total && !arr.length ? '<p class="no-results">No groups found</p>' : '');
+      + (total && !arr.length ? '<p class="no-results">No groups found</p>' : '')
+      + (arr.length ? totalRowsHtml(arr) : '');
     $('#more').hidden = arr.length <= limit;
     $('#more').textContent = `Show more (${arr.length - limit} left)`;
   }
   $('#more').addEventListener('click', () => { limit += 300; renderList(); });
 
-  function renderTable(arr) {
-    const s = stats();
-    $('#tableView').innerHTML = `<table class="gtable"><thead><tr><th>Member Group Name</th><th>Members</th>${EV.map(e => `<th>${e.emoji} ${esc(e.label)}</th>`).join('')}</tr></thead>
-      <tbody>${arr.map(g => `<tr data-id="${g.id}"><td><b>${esc(g.name)}</b></td><td>${g.members}</td>${EV.map(e => g[e.key + '_on'] ? `<td class="yes">Yes (${g[e.key + '_count']})</td>` : '<td class="no">No</td>').join('')}</tr>`).join('')}</tbody>
-      <tfoot><tr><td>💳 ${s.cards} Cards</td><td>${s.members}</td>${EV.map(e => `<td>${s[e.key].cards} cards<br><small>${s[e.key].guests} guests</small></td>`).join('')}</tr></tfoot></table>`;
+  /** Total rows under the list: guests per function, then cards per function (of the groups shown). */
+  function totalRowsHtml(arr) {
+    const s = stats(arr), all = arr.length === S.groups.length;
+    return `<div class="grow gtotal">
+        <span class="ck"></span>
+        <div class="g-main"><b>${all ? 'Total' : 'Total (shown)'} guests</b><small>👥 ${s.members} members</small></div>
+        <div class="g-ev">${EV.map(e => `<span class="b tot ${e.cls}" title="${esc(e.label)}: ${s[e.key].guests} guests">${s[e.key].guests}</span>`).join('')}</div>
+      </div>
+      <div class="grow gtotal gtotal-cards">
+        <span class="ck"></span>
+        <div class="g-main"><b>💌 ${all ? 'Total' : 'Total (shown)'} cards</b><small>${s.cards} group${s.cards === 1 ? '' : 's'} · 0 guests = no card</small></div>
+        <div class="g-ev">${EV.map(e => `<span class="b tot-c" title="${esc(e.label)}: ${s[e.key].cards} cards">${s[e.key].cards}</span>`).join('')}</div>
+      </div>`;
+  }
+
+  /** mode 'table' = minimal Excel-like (numbers only, serial no.) used for the table-only print. */
+  function renderTable(arr, mode) {
+    const s = stats(arr), x = mode === 'table';
+    const cell = (g, k) => x ? (g[k + '_on'] ? `<td class="num">${g[k + '_count']}</td>` : '<td class="num no">–</td>')
+      : g[k + '_on'] ? `<td class="yes">Yes (${g[k + '_count']})</td>` : '<td class="no">No</td>';
+    $('#tableView').innerHTML = `<table class="gtable${x ? ' xls' : ''}"><thead><tr>${x ? '<th class="num">#</th>' : ''}<th>Member Group Name</th><th${x ? ' class="num"' : ''}>Members</th>${EV.map(e => `<th${x ? ' class="num"' : ''}>${x ? '' : e.emoji + ' '}${esc(e.label)}</th>`).join('')}</tr></thead>
+      <tbody>${arr.map((g, i) => `<tr data-id="${g.id}">${x ? `<td class="num">${i + 1}</td>` : ''}<td><b>${esc(g.name)}</b></td><td${x ? ' class="num"' : ''}>${g.members}</td>${EV.map(e => cell(g, e.key)).join('')}</tr>`).join('')}</tbody>
+      <tfoot>${x
+        ? `<tr><td></td><td>Total guests</td><td class="num">${s.members}</td>${EV.map(e => `<td class="num">${s[e.key].guests}</td>`).join('')}</tr>
+           <tr><td></td><td>Total cards (${s.cards} groups)</td><td></td>${EV.map(e => `<td class="num">${s[e.key].cards}</td>`).join('')}</tr>`
+        : `<tr><td>💳 ${s.cards} Cards</td><td>${s.members}</td>${EV.map(e => `<td>${s[e.key].cards} cards<br><small>${s[e.key].guests} guests</small></td>`).join('')}</tr>`}</tfoot></table>`;
   }
 
   $('#viewToggle').addEventListener('click', () => {
@@ -319,15 +349,18 @@
   const evState = {};           // key → { on, count }
 
   // Each function: name (tap = All ↔ No) and a smart counter: No < 0 < 1 … members
-  $('#evRows').innerHTML = EV.map(e => `
+  function buildEvRows() {
+    $('#evRows').innerHTML = EV.map(e => `
     <div class="row ev-row ${e.cls}" data-event="${e.key}">
-      <button type="button" class="row-name ev-name" data-ev-toggle="${e.key}" title="Tap: All ↔ No"><span>${e.emoji}</span>${esc(e.label)}</button>
+      <button type="button" class="row-name ev-name" data-ev-toggle="${e.key}" title="Tap: All ↔ No"><span>${esc(e.emoji)}</span>${esc(e.label)}</button>
       <div class="stepper">
         <button type="button" data-ev-step="-1" aria-label="Less">−</button>
-        <input type="text" inputmode="numeric" autocomplete="off" class="ev-val" id="f_${e.key}" aria-label="${esc(e.label)} guests">
+        <input type="text" inputmode="numeric" autocomplete="off" class="ev-val" id="f_${e.key}" data-ev-input="${e.key}" aria-label="${esc(e.label)} guests">
         <button type="button" data-ev-step="1" aria-label="More">+</button>
       </div>
     </div>`).join('');
+    EV.forEach(e => { if (!evState[e.key]) evState[e.key] = { on: false, count: 0 }; renderEv(e.key); });
+  }
 
   const members = () => Math.max(1, parseInt(fMembers.value, 10) || 1);
   const gMsg = (t, type) => { const m = $('#gMsg'); m.textContent = t || ''; m.className = 'form-msg ' + (type || ''); };
@@ -423,22 +456,27 @@
     if (dir < 0) { if (s.on && s.count > 0) setEv(k, true, s.count - 1); else setEv(k, false); }
     else { if (!s.on) setEv(k, true, 0); else setEv(k, true, s.count + 1); }
   });
-  EV.forEach(e => {
-    const input = $(`#f_${e.key}`);
-    input.addEventListener('focus', () => { if (!evState[e.key].on) input.value = ''; setTimeout(() => input.select(), 0); });
-    input.addEventListener('input', () => {
-      const v = input.value.trim();
-      if (/^\d+$/.test(v)) {
-        const c = clamp(+v, 0, members());
-        evState[e.key] = { on: true, count: c };
-        if (String(c) !== v) input.value = c;
-        $(`.ev-row[data-event="${e.key}"]`).classList.remove('is-off');
-      }
-    });
-    input.addEventListener('blur', () => {
-      if (!/^\d+$/.test(input.value.trim())) setEv(e.key, false);
-      renderEv(e.key);
-    });
+  const evRowsEl = $('#evRows');
+  evRowsEl.addEventListener('focusin', ev => {
+    const input = ev.target.closest('[data-ev-input]'); if (!input) return;
+    if (!evState[input.dataset.evInput].on) input.value = '';
+    setTimeout(() => input.select(), 0);
+  });
+  evRowsEl.addEventListener('input', ev => {
+    const input = ev.target.closest('[data-ev-input]'); if (!input) return;
+    const k = input.dataset.evInput, v = input.value.trim();
+    if (/^\d+$/.test(v)) {
+      const c = clamp(+v, 0, members());
+      evState[k] = { on: true, count: c };
+      if (String(c) !== v) input.value = c;
+      $(`.ev-row[data-event="${k}"]`).classList.remove('is-off');
+    }
+  });
+  evRowsEl.addEventListener('focusout', ev => {
+    const input = ev.target.closest('[data-ev-input]'); if (!input) return;
+    const k = input.dataset.evInput;
+    if (!/^\d+$/.test(input.value.trim())) setEv(k, false);
+    renderEv(k);
   });
 
   /** Save the form if it changed. Returns true when it's fine to move on. */
@@ -542,11 +580,14 @@
 
   /* ---------------- Live: watchers see the host's popup in real time ---------------- */
   let ldDismissed = false, ldPrev = null;
-  $('#ldRows').innerHTML = EV.map(e => `
+  function buildLdRows() {
+    $('#ldRows').innerHTML = EV.map(e => `
     <div class="row ev-row ${e.cls}" data-ld="${e.key}">
-      <div class="row-name"><span>${e.emoji}</span>${esc(e.label)}</div>
+      <div class="row-name"><span>${esc(e.emoji)}</span>${esc(e.label)}</div>
       <b class="ld-val"></b>
     </div>`).join('');
+    ldPrev = null;
+  }
 
   function renderLiveDraft() {
     const sheet = $('[data-sheet="liveDraft"]');
@@ -579,8 +620,13 @@
   }
 
   /* ---------------- Paste many / CSV ---------------- */
-  $('#bulkDefaults').innerHTML = EV.map(e => `
-    <label class="chip-check ${e.cls}"><input type="checkbox" value="${e.key}" checked><span>${e.emoji} ${esc(e.label)}</span></label>`).join('');
+  function buildBulkUI() {
+    const keep = {};
+    $$('#bulkDefaults input').forEach(i => (keep[i.value] = i.checked));
+    $('#bulkDefaults').innerHTML = EV.map(e => `
+    <label class="chip-check ${e.cls}"><input type="checkbox" value="${e.key}" ${keep[e.key] === false ? '' : 'checked'}><span>${esc(e.emoji)} ${esc(e.label)}</span></label>`).join('');
+    $('#bulkCols').textContent = EV.map(e => e.label).join(', ');
+  }
   const bulkText = $('#bulkText');
   function updateBulkCount() {
     const n = bulkText.value.split(/\r?\n/).filter(l => l.trim()).length;
@@ -613,15 +659,17 @@
   });
 
   /* ---------------- Bulk function change ---------------- */
-  $('#beRows').innerHTML = EV.map(e => `
+  function buildBeRows() {
+    $('#beRows').innerHTML = EV.map(e => `
     <div class="row ev-row ${e.cls}">
-      <div class="row-name"><span>${e.emoji}</span>${esc(e.label)}</div>
+      <div class="row-name"><span>${esc(e.emoji)}</span>${esc(e.label)}</div>
       <div class="seg sm">
         <label><input type="radio" name="be_${e.key}" value="" checked><span>Keep</span></label>
         <label><input type="radio" name="be_${e.key}" value="all"><span>Yes (all)</span></label>
         <label><input type="radio" name="be_${e.key}" value="none"><span>No</span></label>
       </div>
     </div>`).join('');
+  }
   function prepareBulkEdit() {
     $('#beTitle').textContent = `Change ${sel.size} group${sel.size === 1 ? '' : 's'}`;
     $$('#beRows input[value=""]').forEach(i => (i.checked = true));
@@ -725,9 +773,77 @@
     try { await navigator.clipboard.writeText(text); toast('📋 Summary copied'); } catch (e) { alert(text); }
   });
 
-  // Printing always uses the full table
-  window.addEventListener('beforeprint', () => { if (canPrint()) renderTable(visibleGroups()); });
+  /* ---------------- Functions: built-in + custom (menu → 🎉 Functions) ---------------- */
+  function renderFnList() {
+    $('#fnList').innerHTML = EV.map(e => `
+      <div class="fn-row ${e.cls}">
+        <span class="fn-ico">${esc(e.emoji)}</span><b>${esc(e.label)}</b>
+        ${e.custom
+          ? `<button type="button" class="icon-btn xs" data-fn-edit="${e.key}" aria-label="Edit ${esc(e.label)}">✏️</button>
+             <button type="button" class="icon-btn xs" data-fn-del="${e.key}" aria-label="Delete ${esc(e.label)}">🗑️</button>`
+          : '<small class="muted">Default</small>'}
+      </div>`).join('');
+  }
+  const fnMsg = (t, type) => { const m = $('#fnMsg'); m.textContent = t || ''; m.className = 'form-msg ' + (type || ''); };
+  $('#fnForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const label = $('#fnLabel').value.trim(), emoji = $('#fnEmoji').value.trim() || '🎉';
+    if (!label) { fnMsg('Please type a function name', 'err'); $('#fnLabel').focus(); return; }
+    const d = await api('fn_add', { label, emoji });
+    if (!d.ok) return fnMsg(d.msg, 'err');
+    $('#fnLabel').value = ''; $('#fnEmoji').value = '🎉';
+    fnMsg('✅ ' + d.msg, 'ok');
+  });
+  $('#fnList').addEventListener('click', async e => {
+    const ed = e.target.closest('[data-fn-edit]'), del = e.target.closest('[data-fn-del]');
+    const f = EV.find(x => x.key === (ed || del || {}).dataset?.[ed ? 'fnEdit' : 'fnDel']);
+    if (!f) return;
+    if (ed) {
+      const label = prompt('Function name', f.label);
+      if (label === null || !label.trim()) return;
+      const emoji = prompt('Icon (one emoji)', f.emoji);
+      if (emoji === null) return;
+      const d = await api('fn_edit', { key: f.key, label: label.trim(), emoji: emoji.trim() || f.emoji });
+      fnMsg(d.ok ? '✅ ' + d.msg : d.msg, d.ok ? 'ok' : 'err');
+    } else {
+      if (!confirm(`Delete “${f.label}”? Its guest numbers will be removed from every group. This cannot be undone.`)) return;
+      const d = await api('fn_delete', { key: f.key });
+      fnMsg(d.ok ? '🗑️ ' + d.msg : d.msg, d.ok ? 'ok' : 'err');
+    }
+  });
+
+  /** (Re)build every place that lists the functions. */
+  function buildEvUI() {
+    document.documentElement.style.setProperty('--evn', EV.length);
+    $('#legend').innerHTML = EV.map(e => `<span title="${esc(e.label)}">${esc(e.emoji)}</span>`).join('');
+    buildEvRows(); buildLdRows(); buildBulkUI(); buildBeRows(); renderFnList();
+    if (S.loaded) { renderStats(); renderFilters(); renderList(); renderLiveDraft(); }
+  }
+
+  /* ---------------- Print: 🎨 default or 📊 table only (Excel-like) ---------------- */
+  let printMode = 'default';
+  function printTitle() {
+    const f = filter === 'all' && !query ? '' : ` · filtered (${visibleGroups().length} of ${S.groups.length})`;
+    $('#printTitle').textContent = `${S.wedding ? S.wedding.name : ''} — ${new Date().toLocaleDateString()}${f}`;
+  }
+  $$('[data-print]').forEach(b => b.addEventListener('click', () => {
+    printMode = b.dataset.print;
+    closeSheet('print');
+    setTimeout(() => window.print(), 150);   // let the popup close first
+  }));
+  window.addEventListener('beforeprint', () => {
+    if (!canPrint()) return;
+    document.body.classList.toggle('print-table', printMode === 'table');
+    printTitle();
+    renderTable(visibleGroups(), printMode);
+  });
+  window.addEventListener('afterprint', () => {
+    document.body.classList.remove('print-table');
+    printMode = 'default';                    // Ctrl+P / browser menu always prints the default design
+    renderList();
+  });
 
   /* ---------------- Start ---------------- */
+  buildEvUI();
   sync();
 })();

@@ -136,6 +136,7 @@ function schema_sql(): array
           live_since INT UNSIGNED NOT NULL DEFAULT 0,
           last_action VARCHAR(255) NOT NULL DEFAULT '',
           live_draft TEXT NULL,
+          custom_events TEXT NULL,
           created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
           UNIQUE KEY uq_invite (invite_code),
           KEY idx_owner (owner_id),
@@ -163,7 +164,8 @@ function schema_sql(): array
           updated_by INT UNSIGNED NULL,
           name VARCHAR(80) NOT NULL,
           members INT UNSIGNED NOT NULL DEFAULT 0,
-$ev          created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+$ev          extra TEXT NULL,
+          created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
           updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
           KEY idx_groups_wedding (wedding_id),
           CONSTRAINT fk_mg_wedding FOREIGN KEY (wedding_id) REFERENCES weddings(id) ON DELETE CASCADE
@@ -185,7 +187,13 @@ function ensure_schema(PDO $pdo): void
 function migrate_schema(PDO $pdo): void
 {
     $cols = $pdo->query("SELECT CONCAT(TABLE_NAME, '.', COLUMN_NAME) FROM information_schema.COLUMNS
-        WHERE TABLE_SCHEMA = DATABASE() AND COLUMN_NAME IN ('perm_print', 'perm_live', 'live_draft')")->fetchAll(PDO::FETCH_COLUMN);
+        WHERE TABLE_SCHEMA = DATABASE() AND COLUMN_NAME IN ('perm_print', 'perm_live', 'live_draft', 'custom_events', 'extra')")->fetchAll(PDO::FETCH_COLUMN);
+    if (!in_array('weddings.custom_events', $cols, true)) {
+        $pdo->exec('ALTER TABLE weddings ADD COLUMN custom_events TEXT NULL AFTER live_draft');
+    }
+    if (!in_array('member_groups.extra', $cols, true)) {
+        $pdo->exec('ALTER TABLE member_groups ADD COLUMN extra TEXT NULL AFTER valima_count');
+    }
     if (!in_array('weddings.live_draft', $cols, true)) {
         $pdo->exec('ALTER TABLE weddings ADD COLUMN live_draft TEXT NULL AFTER last_action');
     }

@@ -16,6 +16,8 @@ const EVENTS = [
     'valima'  => ['Valima',  '🍽️', 'ev-valima'],
 ];
 
+const MAX_CUSTOM_EVENTS = 8;   // extra functions a list can add (stored per list)
+
 const MAX_LOGIN_ATTEMPTS = 5;
 const LOCK_MINUTES       = 15;
 
@@ -88,6 +90,49 @@ function wedding_for(int $wid, int $uid): ?array
     $w['can_print'] = $w['is_owner'] || (int)$w['perm_print'] === 1;
     $w['can_live']  = $w['is_owner'] || (int)$w['perm_live'] === 1;
     return $w;
+}
+
+/* ---------------- Functions (built-in + custom per list) ---------------- */
+
+/** Custom functions saved on a list: [['k' => key, 'l' => label, 'e' => emoji], …] */
+function custom_events(array $w): array
+{
+    $c = json_decode((string)($w['custom_events'] ?? ''), true);
+    return is_array($c) ? array_values(array_filter($c, fn($x) => is_array($x) && preg_match('/^c[a-z0-9]{2,12}$/', (string)($x['k'] ?? '')))) : [];
+}
+
+/** All functions of a list, in order: key => ['label', 'emoji', 'cls', 'custom' => bool] */
+function events_for(array $w): array
+{
+    $ev = [];
+    foreach (EVENTS as $k => [$label, $emoji, $cls]) $ev[$k] = ['label' => $label, 'emoji' => $emoji, 'cls' => $cls, 'custom' => false];
+    foreach (custom_events($w) as $i => $c) {
+        $ev[$c['k']] = ['label' => (string)$c['l'], 'emoji' => (string)$c['e'], 'cls' => 'ev-cx ev-c' . ($i % 4), 'custom' => true];
+    }
+    return $ev;
+}
+
+/** Functions as a list for the browser. */
+function events_public(array $events): array
+{
+    $out = [];
+    foreach ($events as $k => $e) $out[] = ['key' => $k] + $e;
+    return $out;
+}
+
+/** A group row's values for every function: ["{k}_on" => 0|1, "{k}_count" => n] */
+function group_events(array $g, array $events): array
+{
+    $extra = json_decode((string)($g['extra'] ?? ''), true);
+    if (!is_array($extra)) $extra = [];
+    $out = [];
+    foreach ($events as $k => $e) {
+        if (!$e['custom']) { $on = (int)$g["{$k}_on"]; $n = (int)$g["{$k}_count"]; }
+        else { $v = $extra[$k] ?? [0, 0]; $on = !empty($v[0]) ? 1 : 0; $n = $on ? (int)($v[1] ?? 0) : 0; }
+        $out["{$k}_on"] = $on;
+        $out["{$k}_count"] = $n;
+    }
+    return $out;
 }
 
 function wedding_by_code(string $code): ?array
