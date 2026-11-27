@@ -219,7 +219,7 @@ function finish_login(array $user): never
 /** Only local pages of this app (e.g. "design?id=3") are allowed as a return target. */
 function safe_back(string $p): string
 {
-    return preg_match('#^[a-z_]+(\.php)?(\?[A-Za-z0-9_=&%.+\-]*)?$#', $p) ? $p : '';
+    return preg_match('#^[a-z_-]+(\.php)?(\?[A-Za-z0-9_=&%.+\-]*)?$#', $p) ? $p : '';
 }
 
 /** Send to login and come back to $back afterwards. */
