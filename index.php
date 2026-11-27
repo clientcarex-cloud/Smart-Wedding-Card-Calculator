@@ -5,7 +5,7 @@ require __DIR__ . '/inc/layout.php';
 
 if ($u = current_user()) {
     if (!empty($_SESSION['pending_invite'])) finish_login($u);
-    redirect('dashboard.php');
+    redirect('dashboard');
 }
 
 // Pending QR invite (set by join.php) — shown as a banner, accepted right after login/register

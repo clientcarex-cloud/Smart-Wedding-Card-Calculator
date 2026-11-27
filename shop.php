@@ -36,7 +36,7 @@ site_nav('shop');
       <p>Pick a design, type your names, see it live, choose how many — done. Or send a <b>free online invite</b> on WhatsApp in 2 minutes.</p>
       <div class="hero-cta">
         <a class="btn btn-primary" href="#grid">🛍️ Browse cards</a>
-        <a class="btn btn-gold" href="einvite.php">💌 Free e-invite</a>
+        <a class="btn btn-gold" href="einvite">💌 Free e-invite</a>
       </div>
       <div class="trust"><span>✨ Smart wording</span><span>👀 Live preview</span><span>🧮 Count from your guest list</span><span>🚚 Doorstep delivery</span></div>
     </div>
@@ -73,12 +73,12 @@ site_nav('shop');
 
   <?php if (!$designs): ?>
     <section class="empty"><div class="empty-icon">🔍</div><h2>No designs found</h2><p class="muted">Try another category or search.</p>
-      <a class="btn btn-soft" href="shop.php">Show all</a></section>
+      <a class="btn btn-soft" href="shop">Show all</a></section>
   <?php endif; ?>
 
   <section class="dgrid">
     <?php foreach ($designs as $d): $pub = design_public($d); $off = $pub['mrp'] > $pub['price'] ? (int)round(100 - $pub['price'] / $pub['mrp'] * 100) : 0; ?>
-      <a class="dcard" href="design.php?id=<?= (int)$d['id'] ?>">
+      <a class="dcard" href="design?id=<?= (int)$d['id'] ?>">
         <div class="dthumb wc-thumb" data-card='<?= e(json_attr(['theme' => $pub['theme'], 'content' => $sample, 'image' => $pub['image']])) ?>'></div>
         <?php if ((int)$d['featured']): ?><span class="dbadge">⭐ Bestseller</span><?php endif; ?>
         <?php if ($off): ?><span class="doff"><?= $off ?>% off</span><?php endif; ?>

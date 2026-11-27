@@ -88,7 +88,7 @@ page_head('Setup · ' . APP_NAME, 'auth-page');
       <div class="empty-icon">✅</div>
       <h2>Already set up</h2>
       <p class="muted">The app is connected to MySQL. To change settings, delete the settings file on the server and open this page again.</p>
-      <a class="btn btn-primary btn-block" href="index.php">Go to Login</a>
+      <a class="btn btn-primary btn-block" href="./">Go to Login</a>
     </div>
 
   <?php elseif ($state === 'broken'): ?>
@@ -106,7 +106,7 @@ page_head('Setup · ' . APP_NAME, 'auth-page');
       <h2>All set!</h2>
       <?php foreach ($done as $d): ?><p class="muted"><?= e($d) ?></p><?php endforeach; ?>
       <p class="muted">💾 Daily backups are automatic.</p>
-      <a class="btn btn-primary btn-block" href="index.php">Go to Login</a>
+      <a class="btn btn-primary btn-block" href="./">Go to Login</a>
     </div>
 
   <?php else: ?>

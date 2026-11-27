@@ -51,7 +51,7 @@
         headers: { 'Content-Type': 'application/json', 'X-CSRF': B.csrf },
         body: JSON.stringify(body || {}),
       });
-      if (r.status === 401) { location.href = 'index.php'; return { ok: false }; }
+      if (r.status === 401) { location.href = './'; return { ok: false }; }
       const d = await r.json();
       if (d.ok) setTimeout(sync, 50);
       return d;
@@ -65,8 +65,8 @@
     syncing = true;
     try {
       const r = await fetch(`api.php?a=sync&w=${B.wid}&v=${S.v}`, { cache: 'no-store' });
-      if (r.status === 401) { location.href = 'index.php'; return; }
-      if (r.status === 403) { toast('You are no longer a member of this list'); setTimeout(() => (location.href = 'dashboard.php?w=0'), 1500); return; }
+      if (r.status === 401) { location.href = './'; return; }
+      if (r.status === 403) { toast('You are no longer a member of this list'); setTimeout(() => (location.href = 'dashboard?w=0'), 1500); return; }
       const d = await r.json();
       document.body.classList.remove('offline');
       applyLight(d);
@@ -844,7 +844,7 @@
   $('#leaveBtn').addEventListener('click', async () => {
     if (!confirm(`Leave “${S.wedding.name}”? You will need a new QR to join again.`)) return;
     const d = await api('leave');
-    if (d.ok) location.href = 'dashboard.php?w=0'; else toast(d.msg);
+    if (d.ok) location.href = 'dashboard?w=0'; else toast(d.msg);
   });
   $('#shareBtn').addEventListener('click', async () => {
     const s = stats();

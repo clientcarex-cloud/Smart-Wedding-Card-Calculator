@@ -106,7 +106,7 @@ if ($a === 'sync') {
             'id' => $wid, 'name' => $w['name'], 'owner' => $w['owner_name'],
             'is_owner' => $w['is_owner'], 'can_edit' => $w['can_edit'],
             'can_print' => $w['can_print'], 'can_live' => $w['can_live'],
-            'invite' => $w['can_edit'] ? base_url() . '/join.php?code=' . $w['invite_code'] : null,
+            'invite' => $w['can_edit'] ? base_url() . '/join?code=' . $w['invite_code'] : null,
         ],
         'events'  => events_public($EV),
         'categories' => $CATS,

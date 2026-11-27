@@ -4,7 +4,7 @@ require __DIR__ . '/inc/bootstrap.php';
 require __DIR__ . '/inc/layout.php';
 
 /* My printed-card orders: list, details with status timeline, cancel while not yet confirmed. */
-$user = current_user() ?? login_then('orders.php');
+$user = current_user() ?? login_then('orders');
 $uid  = (int)$user['id'];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -23,7 +23,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash('err', 'This order is already confirmed. Please contact us to change it.');
         }
     }
-    redirect("orders.php?id=$oid");
+    redirect("orders?id=$oid");
 }
 
 $one = null;
@@ -45,7 +45,7 @@ site_nav('orders');
     $hist = json_decode((string)$one['history'], true) ?: [];
     $reached = array_column($hist, 't', 's');
     $flow = array_diff(array_keys(ORDER_STATUSES), $one['status'] === 'cancelled' ? [] : ['cancelled']); ?>
-  <a class="back" href="orders.php">‹ All orders</a>
+  <a class="back" href="orders">‹ All orders</a>
   <section class="panel order-detail">
     <div class="od-head">
       <div><h1>Order <?= e($one['code']) ?></h1>
@@ -86,11 +86,11 @@ site_nav('orders');
     <h2 class="panel-title">📦 My Orders</h2>
     <?php if (!$orders): ?>
       <div class="empty"><div class="empty-icon">🛍️</div><h2>No orders yet</h2><p class="muted">Pick a design and make it yours.</p>
-        <a class="btn btn-primary" href="shop.php">Browse cards</a></div>
+        <a class="btn btn-primary" href="shop">Browse cards</a></div>
     <?php else: ?>
       <div class="olist">
         <?php foreach ($orders as $o): ?>
-          <a class="orow <?= $one && (int)$one['id'] === (int)$o['id'] ? 'on' : '' ?>" href="orders.php?id=<?= (int)$o['id'] ?>">
+          <a class="orow <?= $one && (int)$one['id'] === (int)$o['id'] ? 'on' : '' ?>" href="orders?id=<?= (int)$o['id'] ?>">
             <span class="sw" style="background:<?= CARD_THEMES[valid_theme($o['theme'])][1] ?>;border-color:<?= CARD_THEMES[valid_theme($o['theme'])][2] ?>"></span>
             <div><b><?= e($o['design_title']) ?></b><small><?= e($o['code']) ?> · <?= (int)$o['quantity'] ?> cards · <?= e(date('d M Y', strtotime($o['created_at']))) ?></small></div>
             <div class="orow-r"><b><?= money($o['total']) ?></b><span class="status st-<?= e($o['status']) ?>"><?= e(ORDER_STATUSES[$o['status']][0] ?? $o['status']) ?></span></div>

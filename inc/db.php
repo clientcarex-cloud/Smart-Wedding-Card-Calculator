@@ -77,7 +77,7 @@ function db(): PDO
     $cfg = app_config();
     if (!$cfg) {
         if (PHP_SAPI === 'cli') throw new RuntimeException('Database not set up yet. Open setup.php in your browser first.');
-        if (basename($_SERVER['SCRIPT_NAME'] ?? '') !== 'setup.php') redirect('setup.php');
+        if (basename($_SERVER['SCRIPT_NAME'] ?? '') !== 'setup.php') redirect('setup');
         throw new RuntimeException('Not configured');
     }
     try {

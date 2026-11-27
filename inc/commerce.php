@@ -156,7 +156,7 @@ function is_admin(?array $u = null): bool
 function require_admin(): array
 {
     $u = require_login();
-    if (is_viewing_as()) redirect('admin.php?a=exit_view');
+    if (is_viewing_as()) redirect('admin?a=exit_view');
     if (!is_admin($u)) { http_response_code(403); exit('Not allowed.'); }
     return $u;
 }

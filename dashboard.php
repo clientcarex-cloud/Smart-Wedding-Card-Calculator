@@ -344,7 +344,7 @@ page_head($w['name'] . ' · ' . APP_NAME, 'app-page');
     <div class="lists">
       <?php foreach ($lists as $l):
           $role = (int)$l['owner_id'] === $uid ? '👑 Owner' : ($l['role'] === 'host' ? '⭐ Host' : '👀 Viewer'); ?>
-        <a class="list-item <?= (int)$l['id'] === $wid ? 'active' : '' ?>" href="dashboard.php?w=<?= (int)$l['id'] ?>">
+        <a class="list-item <?= (int)$l['id'] === $wid ? 'active' : '' ?>" href="dashboard?w=<?= (int)$l['id'] ?>">
           <span>💌</span><b><?= e($l['name']) ?></b><small><?= $role ?></small>
         </a>
       <?php endforeach; ?>
@@ -354,7 +354,7 @@ page_head($w['name'] . ' · ' . APP_NAME, 'app-page');
       <button class="menu-btn" data-open="members">👥<span id="membersBtnText">Members</span></button>
       <button class="menu-btn" id="viewToggle">📑<span>Table view</span></button>
       <button class="menu-btn" id="shareBtn">📤<span>Share summary</span></button>
-      <a class="menu-btn print-only" href="export.php?w=<?= $wid ?>">📄<span>Export CSV</span></a>
+      <a class="menu-btn print-only" href="export?w=<?= $wid ?>">📄<span>Export CSV</span></a>
       <button class="menu-btn print-only" data-open="print">🖨️<span>Print</span></button>
       <button class="menu-btn host-only" data-open="functions">🎉<span>Functions</span></button>
       <button class="menu-btn host-only" data-open="categories">📂<span>Categories</span></button>
@@ -363,12 +363,12 @@ page_head($w['name'] . ' · ' . APP_NAME, 'app-page');
     </div>
     <div class="sub-lbl">Cards &amp; invites</div>
     <div class="menu-grid">
-      <a class="menu-btn" href="shop.php">🛍️<span>Shop printed cards</span></a>
-      <a class="menu-btn" href="einvite.php">💌<span>Free e-invite</span></a>
-      <a class="menu-btn" href="orders.php">📦<span>My orders</span></a>
-      <?php if (is_admin($user)): ?><a class="menu-btn" href="admin.php">🛡️<span>Super Admin</span></a><?php endif; ?>
+      <a class="menu-btn" href="shop">🛍️<span>Shop printed cards</span></a>
+      <a class="menu-btn" href="einvite">💌<span>Free e-invite</span></a>
+      <a class="menu-btn" href="orders">📦<span>My orders</span></a>
+      <?php if (is_admin($user)): ?><a class="menu-btn" href="admin">🛡️<span>Super Admin</span></a><?php endif; ?>
     </div>
-    <form method="post" action="logout.php" class="logout">
+    <form method="post" action="logout" class="logout">
       <?= csrf_field() ?>
       <button class="btn btn-soft btn-block">🔓 Logout (<?= e($user['name']) ?>)</button>
     </form>

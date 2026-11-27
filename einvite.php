@@ -18,7 +18,7 @@ function my_einvite(int $id, int $uid): ?array
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!$user) login_then('einvite.php?new=1');   // the draft stays in the browser
+    if (!$user) login_then('einvite?new=1');   // the draft stays in the browser
     csrf_check();
     $action = (string)($_POST['action'] ?? 'save');
     $id = (int)($_POST['id'] ?? 0);
@@ -26,7 +26,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($action === 'delete' && ($inv = my_einvite($id, $uid))) {
         db()->prepare('DELETE FROM einvites WHERE id = ? AND user_id = ?')->execute([$id, $uid]);
         flash('ok', 'Invitation deleted.');
-        redirect('einvite.php');
+        redirect('einvite');
     }
     if ($action === 'save') {
         $content = clean_content(json_decode((string)($_POST['content'] ?? ''), true));
@@ -43,15 +43,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } else {
                 $st = db()->prepare('SELECT COUNT(*) FROM einvites WHERE user_id = ?');
                 $st->execute([$uid]);
-                if ((int)$st->fetchColumn() >= MAX_EINVITES) { flash('err', 'You can keep up to ' . MAX_EINVITES . ' invitations. Delete an old one first.'); redirect('einvite.php'); }
+                if ((int)$st->fetchColumn() >= MAX_EINVITES) { flash('err', 'You can keep up to ' . MAX_EINVITES . ' invitations. Delete an old one first.'); redirect('einvite'); }
                 $slug = new_slug($content['bride'], $content['groom']);
                 db()->prepare('INSERT INTO einvites (user_id, slug, theme, title, content, rsvp_on, published) VALUES (?, ?, ?, ?, ?, ?, ?)')
                     ->execute([$uid, $slug, $theme, mb_substr($title, 0, 120), json_encode($content, JSON_UNESCAPED_UNICODE), $rsvpOn, $pubOn]);
                 $id = (int)db()->lastInsertId();
                 flash('ok', '🎉 Your invitation is live! Share it below.');
-                redirect("einvite.php?id=$id&created=1#share");
+                redirect("einvite?id=$id&created=1#share");
             }
-            redirect("einvite.php?id=$id#share");
+            redirect("einvite?id=$id#share");
         }
     }
 }
@@ -74,7 +74,7 @@ if ($edit) {
     $st->execute([(int)$edit['id']]);
     $rsvps = $st->fetchAll();
 }
-$link = $edit ? base_url() . '/invite.php?c=' . $edit['slug'] : '';
+$link = $edit ? base_url() . '/invite?c=' . $edit['slug'] : '';
 
 page_head('Free Online Invitation · ' . SITE_BRAND, 'shop-page editor-page');
 site_nav('einvite');
@@ -83,10 +83,10 @@ site_nav('einvite');
 <?php if (!$edit && !$creating): ?>
 <main class="shop narrow">
   <section class="panel">
-    <div class="panel-row"><h2 class="panel-title">💌 My Online Invitations</h2><a class="btn btn-primary" href="einvite.php?new=1">➕ New</a></div>
+    <div class="panel-row"><h2 class="panel-title">💌 My Online Invitations</h2><a class="btn btn-primary" href="einvite?new=1">➕ New</a></div>
     <div class="ilist">
       <?php foreach ($mine as $m): $c = content_from_json($m['content']); ?>
-        <a class="irow" href="einvite.php?id=<?= (int)$m['id'] ?>">
+        <a class="irow" href="einvite?id=<?= (int)$m['id'] ?>">
           <div class="ithumb wc-thumb" data-card='<?= e(json_attr(['theme' => valid_theme($m['theme']), 'content' => $c])) ?>'></div>
           <div class="iinfo"><b><?= e($m['title']) ?></b>
             <small>👀 <?= (int)$m['views'] ?> views · ✅ <?= (int)$m['rsvp_n'] ?> RSVPs · 👥 <?= (int)$m['guests_n'] ?> coming</small>
@@ -101,7 +101,7 @@ site_nav('einvite');
     $content = $edit ? content_from_json($edit['content']) : (isset($_POST['content']) ? clean_content(json_decode((string)$_POST['content'], true)) : clean_content([]));
     $theme = $edit ? valid_theme($edit['theme']) : valid_theme((string)($_POST['theme'] ?? 'royal')); ?>
 <main class="editor">
-  <a class="back" href="einvite.php">‹ My invitations</a>
+  <a class="back" href="einvite">‹ My invitations</a>
   <?php if ($edit): ?>
     <section class="panel share-box" id="share">
       <div class="share-l">

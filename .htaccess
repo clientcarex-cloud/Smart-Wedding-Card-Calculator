@@ -1,0 +1,31 @@
+# Clean URLs: /shop instead of /shop.php, / instead of /index.php (Apache / LiteSpeed, e.g. cPanel)
+Options -MultiViews
+DirectoryIndex index.php
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+
+  # local dev helper is not part of the site
+  RewriteRule (^|/)router\.php$ - [F,L]
+
+  # /index.php or /index  →  /   (query string is kept)
+  RewriteCond %{REQUEST_METHOD} =GET
+  RewriteCond %{THE_REQUEST} \s/+((?:[^?\s]*/)?)index(?:\.php)?[\s?] [NC]
+  RewriteRule ^ /%1 [R=301,L,NE]
+
+  # /page.php  →  /page   (old links and QR codes keep working; forms that POST are left alone)
+  RewriteCond %{REQUEST_METHOD} =GET
+  RewriteCond %{REQUEST_URI} !(^|/)(api|media)\.php$ [NC]
+  RewriteCond %{THE_REQUEST} \s/+([^?\s]*?)\.php[\s?] [NC]
+  RewriteRule ^ /%1 [R=301,L,NE]
+
+  # /page/  →  /page   (a trailing slash would break relative links)
+  RewriteCond %{REQUEST_FILENAME} !-d
+  RewriteCond %{THE_REQUEST} \s/+([^?\s]+?)/+[\s?]
+  RewriteRule ^ /%1 [R=301,L,NE]
+
+  # /page  →  page.php (served silently)
+  RewriteCond %{REQUEST_FILENAME} !-d
+  RewriteCond %{REQUEST_FILENAME}.php -f
+  RewriteRule ^(.+)$ $1.php [L]
+</IfModule>

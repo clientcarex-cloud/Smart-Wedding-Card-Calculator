@@ -22,7 +22,7 @@ function page_head(string $title, string $bodyClass = '', string $extraHead = ''
 <body class="<?= e($bodyClass) ?>">
 <?php if (is_viewing_as() && ($vu = current_user())): ?>
   <div class="viewas-bar">👁️ Viewing as <b><?= e($vu['name']) ?></b> · <?= e($vu['mobile']) ?> · read-only
-    <a href="admin.php?a=exit_view">⬅ Back to Admin</a></div>
+    <a href="admin?a=exit_view">⬅ Back to Admin</a></div>
 <?php endif; ?>
 <?php }
 
@@ -31,26 +31,26 @@ function site_nav(string $active = ''): void
 {
     $u = current_user();
     $links = [
-        'shop'    => ['shop.php', '🛍️', 'Cards'],
-        'einvite' => ['einvite.php', '💌', 'Free E-Invite'],
-        'calc'    => ['dashboard.php', '🧮', 'Guest Calculator'],
-        'orders'  => ['orders.php', '📦', 'My Orders'],
+        'shop'    => ['shop', '🛍️', 'Cards'],
+        'einvite' => ['einvite', '💌', 'Free E-Invite'],
+        'calc'    => ['dashboard', '🧮', 'Guest Calculator'],
+        'orders'  => ['orders', '📦', 'My Orders'],
     ];
-    if (is_admin($u)) $links['admin'] = ['admin.php', '🛡️', 'Admin'];
+    if (is_admin($u)) $links['admin'] = ['admin', '🛡️', 'Admin'];
     ?>
 <header class="site-nav">
-  <a class="sn-brand" href="shop.php"><span>💌</span><b><?= e(SITE_BRAND) ?></b></a>
+  <a class="sn-brand" href="shop"><span>💌</span><b><?= e(SITE_BRAND) ?></b></a>
   <nav class="sn-links">
     <?php foreach ($links as $k => [$href, $ic, $label]): ?>
       <a href="<?= $href ?>" class="<?= $k === $active ? 'on' : '' ?>"><span><?= $ic ?></span><?= e($label) ?></a>
     <?php endforeach; ?>
   </nav>
   <?php if ($u): ?>
-    <form method="post" action="logout.php" class="sn-user"><?= csrf_field() ?>
+    <form method="post" action="logout" class="sn-user"><?= csrf_field() ?>
       <span class="avatar"><?= e(mb_strtoupper(mb_substr($u['name'], 0, 1))) ?></span>
       <button class="link-btn" title="Logout"><?= is_viewing_as() ? 'Exit view' : 'Logout' ?></button></form>
   <?php else: ?>
-    <a class="btn btn-primary sn-login" href="index.php">Login</a>
+    <a class="btn btn-primary sn-login" href="./">Login</a>
   <?php endif; ?>
 </header>
 <?php }

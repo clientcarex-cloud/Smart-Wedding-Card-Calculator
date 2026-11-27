@@ -53,7 +53,7 @@ require __DIR__ . '/db.php';   // MySQL connection, schema, backups
 require __DIR__ . '/commerce.php';   // card shop, orders, e-invites, super admin
 
 // First run on a new server: send visitors to the one-time database setup
-if (PHP_SAPI !== 'cli' && !app_config() && basename($_SERVER['SCRIPT_NAME'] ?? '') !== 'setup.php') redirect('setup.php');
+if (PHP_SAPI !== 'cli' && !app_config() && basename($_SERVER['SCRIPT_NAME'] ?? '') !== 'setup.php') redirect('setup');
 
 // "View as" by a super admin is read-only: nothing can be changed while looking at someone's account
 if (PHP_SAPI !== 'cli' && !empty($_SESSION['view_as_admin']) && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST'
@@ -63,7 +63,7 @@ if (PHP_SAPI !== 'cli' && !empty($_SESSION['view_as_admin']) && ($_SERVER['REQUE
         header('Content-Type: application/json');
         exit(json_encode(['ok' => false, 'msg' => '👁️ View-only: you are viewing this account as admin.']));
     }
-    exit('👁️ View-only: you are viewing this account as admin. <a href="admin.php?a=exit_view">Back to admin</a>');
+    exit('👁️ View-only: you are viewing this account as admin. <a href="admin?a=exit_view">Back to admin</a>');
 }
 
 /* ---------------- Weddings, roles & invites ---------------- */
@@ -210,23 +210,23 @@ function finish_login(array $user): never
         if ($wid) {
             $w = wedding_for($wid, (int)$user['id']);
             flash('ok', '🎉 You joined ' . ($w['name'] ?? 'the list'));
-            redirect('dashboard.php?w=' . $wid);
+            redirect('dashboard?w=' . $wid);
         }
     }
-    redirect(safe_back($back) ?: 'dashboard.php');
+    redirect(safe_back($back) ?: 'dashboard');
 }
 
-/** Only local pages of this app (e.g. "design.php?id=3") are allowed as a return target. */
+/** Only local pages of this app (e.g. "design?id=3") are allowed as a return target. */
 function safe_back(string $p): string
 {
-    return preg_match('#^[a-z_]+\.php(\?[A-Za-z0-9_=&%.+\-]*)?$#', $p) ? $p : '';
+    return preg_match('#^[a-z_]+(\.php)?(\?[A-Za-z0-9_=&%.+\-]*)?$#', $p) ? $p : '';
 }
 
 /** Send to login and come back to $back afterwards. */
 function login_then(string $back): never
 {
     $_SESSION['after_login'] = safe_back($back);
-    redirect('index.php');
+    redirect('./');
 }
 
 function base_url(): string
@@ -296,7 +296,7 @@ function current_user(): ?array
 function require_login(): array
 {
     $u = current_user();
-    if (!$u) redirect('index.php');
+    if (!$u) redirect('./');
     return $u;
 }
 

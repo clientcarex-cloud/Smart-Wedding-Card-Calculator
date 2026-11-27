@@ -137,7 +137,7 @@
     fd.set('after', after);
     btnNext.disabled = btnClose.disabled = true;
     try {
-      const res = await fetch('dashboard.php', { method: 'POST', body: fd, headers: { 'X-Requested-With': 'fetch' } });
+      const res = await fetch('dashboard', { method: 'POST', body: fd, headers: { 'X-Requested-With': 'fetch' } });
       const data = await res.json();
       if (!data.ok) { setMsg(data.msg, 'err'); return; }
       savedSomething = true;

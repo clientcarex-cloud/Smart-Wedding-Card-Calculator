@@ -10,7 +10,7 @@ $w = $code !== '' ? wedding_by_code($code) : null;
 if ($w) {
     $_SESSION['pending_invite'] = $code;
     if ($u = current_user()) finish_login($u);   // already logged in → join now and open the list
-    redirect('index.php');                       // not logged in → login/register, then auto-join
+    redirect('./');                       // not logged in → login/register, then auto-join
 }
 
 page_head('Invite not valid · ' . APP_NAME, 'auth-page');
@@ -20,7 +20,7 @@ page_head('Invite not valid · ' . APP_NAME, 'auth-page');
     <div class="empty-icon">🔗</div>
     <h2>Invite link not valid</h2>
     <p class="muted">This QR code was reset or is incorrect. Ask the host to show you the latest QR code.</p>
-    <a class="btn btn-primary btn-block" href="index.php">Go to Login</a>
+    <a class="btn btn-primary btn-block" href="./">Go to Login</a>
   </section>
 </main>
 <?php page_foot();

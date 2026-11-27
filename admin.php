@@ -18,7 +18,7 @@ if (($_GET['a'] ?? '') === 'exit_view') {
         $_SESSION['uid'] = $back;
         flash('ok', 'Back in your admin account.');
     }
-    redirect('admin.php?t=users');
+    redirect('admin?t=users');
 }
 
 $admin = require_admin();
@@ -32,7 +32,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
     $a  = (string)($_POST['a'] ?? '');
     $id = (int)($_POST['id'] ?? 0);
-    $back = safe_back((string)($_POST['back'] ?? '')) ?: "admin.php?t=$tab";
+    $back = safe_back((string)($_POST['back'] ?? '')) ?: "admin?t=$tab";
     $userRow = function (int $id): ?array {
         $st = db()->prepare('SELECT id, name, mobile, is_admin, blocked FROM users WHERE id = ?');
         $st->execute([$id]);
@@ -48,7 +48,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $_SESSION['view_as_admin'] = $aid;
                 $_SESSION['uid'] = (int)$u['id'];
                 unset($_SESSION['wid']);
-                redirect('dashboard.php');
+                redirect('dashboard');
             }
             case 'block':
             case 'unblock': {
@@ -125,7 +125,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
                 admin_log($aid, 'design_save', "#$id {$f['title']}");
                 flash('ok', "💾 Saved “{$f['title']}”");
-                $back = 'admin.php?t=catalog';
+                $back = 'admin?t=catalog';
                 break;
             }
             case 'design_toggle': {
@@ -191,7 +191,7 @@ $tabs = ['overview' => '📊 Overview', 'users' => '👥 Users', 'orders' => '�
 <main class="shop admin">
   <div class="admin-head"><h1>🛡️ Master Super Admin</h1><small class="muted">Signed in as <?= e($admin['name']) ?></small></div>
   <nav class="admin-tabs">
-    <?php foreach ($tabs as $k => $l): ?><a href="admin.php?t=<?= $k ?>" class="<?= $tab === $k ? 'on' : '' ?>"><?= $l ?></a><?php endforeach; ?>
+    <?php foreach ($tabs as $k => $l): ?><a href="admin?t=<?= $k ?>" class="<?= $tab === $k ? 'on' : '' ?>"><?= $l ?></a><?php endforeach; ?>
   </nav>
 
 <?php if ($tab === 'overview'):
@@ -230,13 +230,13 @@ $tabs = ['overview' => '📊 Overview', 'users' => '👥 Users', 'orders' => '�
     </div>
   </section>
   <div class="two-col">
-    <section class="panel"><div class="panel-row"><h2 class="panel-title">Recent orders</h2><a href="admin.php?t=orders">All ›</a></div>
+    <section class="panel"><div class="panel-row"><h2 class="panel-title">Recent orders</h2><a href="admin?t=orders">All ›</a></div>
       <?php foreach ($recent as $o): ?>
-        <a class="mini-row" href="admin.php?t=orders&open=<?= (int)$o['id'] ?>#o<?= (int)$o['id'] ?>"><b><?= e($o['code']) ?></b><span><?= e($o['name']) ?> · <?= (int)$o['quantity'] ?> × <?= e($o['design_title']) ?></span><span class="status st-<?= e($o['status']) ?>"><?= e(ORDER_STATUSES[$o['status']][0] ?? '') ?></span></a>
+        <a class="mini-row" href="admin?t=orders&open=<?= (int)$o['id'] ?>#o<?= (int)$o['id'] ?>"><b><?= e($o['code']) ?></b><span><?= e($o['name']) ?> · <?= (int)$o['quantity'] ?> × <?= e($o['design_title']) ?></span><span class="status st-<?= e($o['status']) ?>"><?= e(ORDER_STATUSES[$o['status']][0] ?? '') ?></span></a>
       <?php endforeach; ?>
       <?php if (!$recent): ?><p class="muted">No orders yet.</p><?php endif; ?>
     </section>
-    <section class="panel"><div class="panel-row"><h2 class="panel-title">New users</h2><a href="admin.php?t=users">All ›</a></div>
+    <section class="panel"><div class="panel-row"><h2 class="panel-title">New users</h2><a href="admin?t=users">All ›</a></div>
       <?php foreach ($newUsers as $u): ?>
         <div class="mini-row"><b><?= e($u['name']) ?></b><span><?= e($u['mobile']) ?></span><small class="muted"><?= e(date('d M', strtotime($u['created_at']))) ?></small></div>
       <?php endforeach; ?>
@@ -262,7 +262,7 @@ $tabs = ['overview' => '📊 Overview', 'users' => '👥 Users', 'orders' => '�
         FROM users u WHERE $w ORDER BY u.id DESC LIMIT $per OFFSET " . (($page - 1) * $per));
     $st->execute($args);
     $users = $st->fetchAll();
-    $back = 'admin.php?' . http_build_query(['t' => 'users', 'q' => $q, 'f' => $filter, 'p' => $page]); ?>
+    $back = 'admin?' . http_build_query(['t' => 'users', 'q' => $q, 'f' => $filter, 'p' => $page]); ?>
   <section class="panel">
     <form class="admin-search" method="get"><input type="hidden" name="t" value="users">
       <label class="search"><span>🔍</span><input type="search" name="q" value="<?= e($q) ?>" placeholder="Name or mobile"></label>
@@ -314,15 +314,15 @@ $tabs = ['overview' => '📊 Overview', 'users' => '👥 Users', 'orders' => '�
     $counts = [];
     foreach (db()->query('SELECT status, COUNT(*) n FROM orders GROUP BY status') as $r) $counts[$r['status']] = (int)$r['n'];
     $open = (int)($_GET['open'] ?? 0);
-    $back = 'admin.php?' . http_build_query(['t' => 'orders', 's' => $sf, 'q' => $q]); ?>
+    $back = 'admin?' . http_build_query(['t' => 'orders', 's' => $sf, 'q' => $q]); ?>
   <section class="panel">
     <div class="filters">
-      <a class="chip <?= !$sf ? 'active' : '' ?>" href="admin.php?t=orders">All <?= array_sum($counts) ?></a>
-      <?php foreach (ORDER_STATUSES as $k => [$l, $ic]): ?><a class="chip <?= $sf === $k ? 'active' : '' ?>" href="admin.php?t=orders&s=<?= $k ?>"><?= $ic ?> <?= e($l) ?> <?= $counts[$k] ?? 0 ?></a><?php endforeach; ?>
+      <a class="chip <?= !$sf ? 'active' : '' ?>" href="admin?t=orders">All <?= array_sum($counts) ?></a>
+      <?php foreach (ORDER_STATUSES as $k => [$l, $ic]): ?><a class="chip <?= $sf === $k ? 'active' : '' ?>" href="admin?t=orders&s=<?= $k ?>"><?= $ic ?> <?= e($l) ?> <?= $counts[$k] ?? 0 ?></a><?php endforeach; ?>
     </div>
     <form class="admin-search" method="get"><input type="hidden" name="t" value="orders"><?php if ($sf): ?><input type="hidden" name="s" value="<?= e($sf) ?>"><?php endif; ?>
       <label class="search"><span>🔍</span><input type="search" name="q" value="<?= e($q) ?>" placeholder="Order code, name or mobile"></label>
-      <a class="btn btn-soft" href="admin.php?a=orders_csv">📄 Export CSV</a></form>
+      <a class="btn btn-soft" href="admin?a=orders_csv">📄 Export CSV</a></form>
     <?php if (!$orders): ?><p class="muted">No orders here.</p><?php endif; ?>
     <div class="aorders">
     <?php foreach ($orders as $o): $c = content_from_json($o['content']); ?>
@@ -368,7 +368,7 @@ $tabs = ['overview' => '📊 Overview', 'users' => '👥 Users', 'orders' => '�
               'tiers' => '', 'paper' => '', 'size' => '', 'days' => 7, 'tags' => '', 'featured' => 0, 'active' => 1, 'sort_order' => 0, 'image' => null];
         if ((int)$editId) { $st = db()->prepare('SELECT * FROM card_designs WHERE id = ?'); $st->execute([(int)$editId]); $d = $st->fetch() ?: $d; } ?>
   <section class="panel">
-    <a class="back" href="admin.php?t=catalog">‹ Catalog</a>
+    <a class="back" href="admin?t=catalog">‹ Catalog</a>
     <h2 class="panel-title"><?= (int)$d['id'] ? 'Edit design' : '➕ New design' ?></h2>
     <form method="post" enctype="multipart/form-data" class="design-form">
       <?= csrf_field() ?><input type="hidden" name="a" value="design_save"><input type="hidden" name="id" value="<?= (int)$d['id'] ?>">
@@ -419,7 +419,7 @@ $tabs = ['overview' => '📊 Overview', 'users' => '👥 Users', 'orders' => '�
     <?php else:
         $designs = db()->query('SELECT * FROM card_designs ORDER BY active DESC, sort_order, id DESC')->fetchAll(); ?>
   <section class="panel">
-    <div class="panel-row"><h2 class="panel-title">🛍️ Card catalog (<?= count($designs) ?>)</h2><a class="btn btn-primary" href="admin.php?t=catalog&edit=0">➕ New design</a></div>
+    <div class="panel-row"><h2 class="panel-title">🛍️ Card catalog (<?= count($designs) ?>)</h2><a class="btn btn-primary" href="admin?t=catalog&edit=0">➕ New design</a></div>
     <div class="acat">
       <?php foreach ($designs as $d): $pub = design_public($d); ?>
         <div class="acat-item <?= (int)$d['active'] ? '' : 'row-off' ?>">
@@ -428,8 +428,8 @@ $tabs = ['overview' => '📊 Overview', 'users' => '👥 Users', 'orders' => '�
             <b><?= e($d['title']) ?></b><?= (int)$d['featured'] ? ' <span class="tag">⭐</span>' : '' ?><?= (int)$d['active'] ? '' : ' <span class="tag tag-bad">hidden</span>' ?>
             <small><?= e(CARD_CATEGORIES[$d['category']][0] ?? '') ?> · <?= money($d['price']) ?>/card · min <?= (int)$d['min_qty'] ?> · <?= (int)$d['orders_count'] ?> orders</small>
             <div class="acat-acts">
-              <a class="chip" href="admin.php?t=catalog&edit=<?= (int)$d['id'] ?>">✏️ Edit</a>
-              <a class="chip" href="design.php?id=<?= (int)$d['id'] ?>" target="_blank">👀</a>
+              <a class="chip" href="admin?t=catalog&edit=<?= (int)$d['id'] ?>">✏️ Edit</a>
+              <a class="chip" href="design?id=<?= (int)$d['id'] ?>" target="_blank">👀</a>
               <form method="post"><?= csrf_field() ?><input type="hidden" name="a" value="design_toggle"><input type="hidden" name="id" value="<?= (int)$d['id'] ?>"><button class="chip"><?= (int)$d['active'] ? '🙈 Hide' : '👁️ Show' ?></button></form>
               <form method="post" data-confirm="Delete “<?= e($d['title']) ?>”?"><?= csrf_field() ?><input type="hidden" name="a" value="design_delete"><input type="hidden" name="id" value="<?= (int)$d['id'] ?>"><button class="chip">🗑️</button></form>
             </div>
@@ -455,7 +455,7 @@ $tabs = ['overview' => '📊 Overview', 'users' => '👥 Users', 'orders' => '�
       <thead><tr><th>Invitation</th><th>Owner</th><th>Views</th><th>RSVPs</th><th>Status</th><th>Created</th><th></th></tr></thead>
       <tbody><?php foreach ($invs as $i): ?>
         <tr class="<?= (int)$i['disabled'] ? 'row-off' : '' ?>">
-          <td><a href="invite.php?c=<?= e($i['slug']) ?>" target="_blank"><b><?= e($i['title']) ?></b></a><br><small><?= e(CARD_THEMES[valid_theme($i['theme'])][0]) ?></small></td>
+          <td><a href="invite?c=<?= e($i['slug']) ?>" target="_blank"><b><?= e($i['title']) ?></b></a><br><small><?= e(CARD_THEMES[valid_theme($i['theme'])][0]) ?></small></td>
           <td><?= e($i['owner']) ?><br><small><?= e($i['mobile']) ?></small></td>
           <td><?= (int)$i['views'] ?></td><td><?= (int)$i['rsvp_n'] ?></td>
           <td><?= (int)$i['disabled'] ? '⛔ Disabled' : ((int)$i['published'] ? '🟢 Live' : '⏸️ Hidden') ?></td>

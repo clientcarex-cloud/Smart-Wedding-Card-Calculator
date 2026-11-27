@@ -17,7 +17,7 @@ if (!$visible) {
     page_head('Invitation · ' . SITE_BRAND, 'auth-page');
     echo '<main class="auth-wrap"><section class="auth-card center"><div class="empty-icon">💌</div><h2>Invitation not available</h2>'
        . '<p class="muted">This link is not active right now. Please check with the person who sent it.</p>'
-       . '<a class="btn btn-primary btn-block" href="einvite.php">Create your own free invitation</a></section></main>';
+       . '<a class="btn btn-primary btn-block" href="einvite">Create your own free invitation</a></section></main>';
     page_foot();
     exit;
 }
@@ -48,7 +48,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && (int)$inv['rsvp_on']) {
         }
         $_SESSION['rsvp'][$iid] = ['id' => $rid, 'name' => $name, 'att' => $att, 'guests' => $guests];
         $_SESSION['rsvp_n'][$iid] = $count + 1;
-        redirect("invite.php?c=$slug#rsvp");
+        redirect("invite?c=$slug#rsvp");
     }
 }
 
@@ -60,14 +60,14 @@ if (!$isOwner && !is_viewing_as() && empty($_SESSION['viewed'][$iid])) {
 
 $c = content_from_json($inv['content']);
 $theme = valid_theme($inv['theme']);
-$link = base_url() . '/invite.php?c=' . $slug;
+$link = base_url() . '/invite?c=' . $slug;
 $names = trim($c['bride'] . ($c['bride'] && $c['groom'] ? ' & ' : '') . $c['groom']) ?: $inv['title'];
 
 page_head($names . ' · Wedding Invitation', 'invite-page inv-' . $theme,
     '<meta property="og:title" content="' . e($names) . ' — Wedding Invitation">'
   . '<meta property="og:description" content="' . e($c['intro'] ?: "You're invited! Tap to open.") . '">');
 ?>
-<?php if ($isOwner && !(int)$inv['published']): ?><div class="viewas-bar">⏸️ Only you can see this — the link is hidden. <a href="einvite.php?id=<?= $iid ?>">Edit</a></div><?php endif; ?>
+<?php if ($isOwner && !(int)$inv['published']): ?><div class="viewas-bar">⏸️ Only you can see this — the link is hidden. <a href="einvite?id=<?= $iid ?>">Edit</a></div><?php endif; ?>
 
 <div class="envelope" id="envelope" <?= $sent ? 'hidden' : '' ?>>
   <button class="env-in" id="openEnv">
@@ -132,7 +132,7 @@ page_head($names . ' · Wedding Invitation', 'invite-page inv-' . $theme,
   </section>
 
   <footer class="inv-foot">
-    <a href="einvite.php">💌 Make your own free invitation</a> · <a href="shop.php">🛍️ Printed cards</a>
+    <a href="einvite">💌 Make your own free invitation</a> · <a href="shop">🛍️ Printed cards</a>
   </footer>
 </main>
 <script>window.INV = <?= json_attr(['theme' => $theme, 'content' => $c, 'names' => $names, 'link' => $link]) ?>;</script>

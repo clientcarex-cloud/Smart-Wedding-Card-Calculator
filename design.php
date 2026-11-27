@@ -9,13 +9,13 @@ $id = (int)($_GET['id'] ?? 0);
 $st = db()->prepare('SELECT * FROM card_designs WHERE id = ? AND active = 1');
 $st->execute([$id]);
 $d = $st->fetch();
-if (!$d) { http_response_code(404); flash('err', 'That design is not available any more.'); redirect('shop.php'); }
+if (!$d) { http_response_code(404); flash('err', 'That design is not available any more.'); redirect('shop'); }
 $pub  = design_public($d);
 $user = current_user();
 $errors = [];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!$user) login_then("design.php?id=$id");   // wording is kept in the browser while they log in
+    if (!$user) login_then("design?id=$id");   // wording is kept in the browser while they log in
     csrf_check();
     $content = clean_content(json_decode((string)($_POST['content'] ?? ''), true));
     $theme   = valid_theme((string)($_POST['theme'] ?? $d['theme']));
@@ -48,7 +48,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $oid = (int)db()->lastInsertId();
         db()->prepare('UPDATE card_designs SET orders_count = orders_count + 1 WHERE id = ?')->execute([$id]);
         flash('ok', "🎉 Order $code placed! We will share a proof on WhatsApp before printing.");
-        redirect("orders.php?id=$oid&placed=1");
+        redirect("orders?id=$oid&placed=1");
     }
 }
 
@@ -64,7 +64,7 @@ site_nav('shop');
 ?>
 <?= flash_html() ?>
 <main class="editor">
-  <a class="back" href="shop.php">‹ All designs</a>
+  <a class="back" href="shop">‹ All designs</a>
   <form method="post" class="ed-layout" id="orderForm" novalidate>
     <?= csrf_field() ?>
     <aside class="ed-preview">
@@ -102,7 +102,7 @@ site_nav('shop');
           <?php if ($listCards): ?>
             <button type="button" class="chip" id="useList" data-n="<?= $listCards ?>">🧮 Use my guest list: <b><?= $listCards ?></b> cards</button>
           <?php elseif ($user): ?>
-            <a class="chip" href="dashboard.php">🧮 Count cards with Guest Calculator</a>
+            <a class="chip" href="dashboard">🧮 Count cards with Guest Calculator</a>
           <?php endif; ?>
         </div>
         <div class="qty-chips">
