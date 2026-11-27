@@ -65,12 +65,14 @@ site_nav('shop');
 <?= flash_html() ?>
 <main class="editor">
   <a class="back" href="shop">‹ All designs</a>
-  <form method="post" class="ed-layout" id="orderForm" novalidate>
+  <form method="post" class="ed-layout has-3d" id="orderForm" novalidate>
     <?= csrf_field() ?>
     <aside class="ed-preview">
       <div class="ed-preview-in">
         <button type="button" class="icon-btn sm ed-close" data-preview-close aria-label="Close preview">✖️</button>
-        <div id="cardPreview" class="card-stage"></div>
+        <div class="pv-switch" role="tablist"><button type="button" class="on" data-pv="3d">🧊 3D card</button><button type="button" data-pv="flat">📄 Printed wording</button></div>
+        <div id="viewer3d"></div>
+        <div id="cardPreview" class="card-stage" hidden></div>
         <div class="sub-lbl center-text">🎨 Try other colours</div>
         <?php theme_picker($theme); ?>
       </div>
@@ -81,10 +83,12 @@ site_nav('shop');
         <h1><?= e($d['title']) ?></h1>
         <p class="muted"><?= e((string)$d['description']) ?></p>
         <div class="spec">
+          <span><?= PRINT_FORMATS[$pub['format']][1] ?> <?= e(PRINT_FORMATS[$pub['format']][0]) ?> — <?= e(PRINT_FORMATS[$pub['format']][2]) ?></span>
           <?php if ($d['paper']): ?><span>📄 <?= e($d['paper']) ?></span><?php endif; ?>
           <?php if ($d['size']): ?><span>📐 <?= e($d['size']) ?></span><?php endif; ?>
           <span>⏱️ Ready in ~<?= (int)$d['days'] ?> days</span>
         </div>
+        <?php if ($pub['features']): ?><div class="feat-list"><?php foreach ($pub['features'] as $fk): ?><span><?= PRINT_FEATURES[$fk][1] ?> <?= e(PRINT_FEATURES[$fk][0]) ?></span><?php endforeach; ?></div><?php endif; ?>
       </header>
 
       <?php if ($errors): ?><div class="alert"><?php foreach ($errors as $er) echo '<div>⚠️ ' . e($er) . '</div>'; ?></div><?php endif; ?>
@@ -146,8 +150,20 @@ site_nav('shop');
 window.ED = <?= json_attr(['image' => $pub['image'], 'theme' => $theme, 'draftKey' => 'wc_design_' . $id, 'preferDraft' => !isset($_POST['content'])]) ?>;
 window.DESIGN = <?= json_attr($pub) ?>;
 </script>
-<script src="assets/cards.js?v=1"></script>
-<script src="assets/editor.js?v=1"></script>
+<script src="assets/cards.js?v=2"></script>
+<script src="assets/editor.js?v=2"></script>
+<script src="assets/viewer3d.js?v=1"></script>
+<script>
+(function () {
+  const v = WView.mount(document.getElementById('viewer3d'), Object.assign({}, window.DESIGN, { content: window.EDITOR.content, theme: window.EDITOR.theme() }));
+  let t; document.addEventListener('wc:change', e => { clearTimeout(t); t = setTimeout(() => v.update(e.detail.content, e.detail.theme), 350); });
+  document.querySelectorAll('[data-pv]').forEach(b => b.addEventListener('click', () => {
+    document.querySelectorAll('[data-pv]').forEach(x => x.classList.toggle('on', x === b));
+    document.getElementById('viewer3d').hidden = b.dataset.pv !== '3d';
+    document.getElementById('cardPreview').hidden = b.dataset.pv === '3d';
+  }));
+})();
+</script>
 <script>
 (function () {
   const D = window.DESIGN, q = document.getElementById('qty');

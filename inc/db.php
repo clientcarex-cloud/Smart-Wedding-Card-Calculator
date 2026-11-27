@@ -193,6 +193,8 @@ function commerce_schema_sql(): array
           category VARCHAR(30) NOT NULL DEFAULT 'wedding',
           style VARCHAR(30) NOT NULL DEFAULT 'modern',
           theme VARCHAR(30) NOT NULL DEFAULT 'royal',
+          format VARCHAR(20) NOT NULL DEFAULT 'flat',
+          features VARCHAR(255) NOT NULL DEFAULT '',
           description TEXT NULL,
           price DECIMAL(10,2) NOT NULL DEFAULT 0,
           mrp DECIMAL(10,2) NOT NULL DEFAULT 0,
@@ -202,6 +204,8 @@ function commerce_schema_sql(): array
           size VARCHAR(60) NOT NULL DEFAULT '',
           days INT UNSIGNED NOT NULL DEFAULT 7,
           image VARCHAR(80) NULL,
+          gallery TEXT NULL,
+          spin TEXT NULL,
           tags VARCHAR(255) NOT NULL DEFAULT '',
           featured TINYINT(1) NOT NULL DEFAULT 0,
           active TINYINT(1) NOT NULL DEFAULT 1,
@@ -248,6 +252,7 @@ function commerce_schema_sql(): array
           theme VARCHAR(30) NOT NULL DEFAULT 'royal',
           title VARCHAR(120) NOT NULL DEFAULT '',
           content MEDIUMTEXT NULL,
+          photos TEXT NULL,
           published TINYINT(1) NOT NULL DEFAULT 1,
           disabled TINYINT(1) NOT NULL DEFAULT 0,
           rsvp_on TINYINT(1) NOT NULL DEFAULT 1,
@@ -290,6 +295,7 @@ function ensure_schema(PDO $pdo): void
     if (!$have) {
         foreach (schema_sql() as $sql) $pdo->exec($sql);
         seed_designs($pdo);
+        seed_print_formats($pdo);
         return;
     }
     migrate_schema($pdo);
@@ -309,6 +315,7 @@ function migrate_schema(PDO $pdo): void
     if (!$pdo->query("SHOW TABLES LIKE 'card_designs'")->fetchColumn()) {
         foreach (commerce_schema_sql() as $sql) $pdo->exec($sql);
         seed_designs($pdo);
+        seed_print_formats($pdo);
     }
     if (!in_array('weddings.categories', $cols, true)) {
         $pdo->exec('ALTER TABLE weddings ADD COLUMN categories TEXT NULL AFTER custom_events');
@@ -338,6 +345,51 @@ function migrate_schema(PDO $pdo): void
         }
         $pdo->exec("ALTER TABLE wedding_members ADD COLUMN perm_live TINYINT(1) NOT NULL DEFAULT 0 AFTER perm_print");
         perms_from_roles($pdo);
+    }
+    // printed card formats, finishing, real photos & 360° spin frames; e-invite photos
+    $c2 = $pdo->query("SELECT CONCAT(TABLE_NAME, '.', COLUMN_NAME) FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND COLUMN_NAME IN ('format', 'photos')")->fetchAll(PDO::FETCH_COLUMN);
+    if (!in_array('card_designs.format', $c2, true)) {
+        $pdo->exec("ALTER TABLE card_designs ADD COLUMN format VARCHAR(20) NOT NULL DEFAULT 'flat' AFTER theme,
+                    ADD COLUMN features VARCHAR(255) NOT NULL DEFAULT '' AFTER format,
+                    ADD COLUMN gallery TEXT NULL AFTER image,
+                    ADD COLUMN spin TEXT NULL AFTER gallery");
+        seed_print_formats($pdo);
+    }
+    if (!in_array('einvites.photos', $c2, true)) {
+        $pdo->exec('ALTER TABLE einvites ADD COLUMN photos TEXT NULL AFTER content');
+    }
+}
+
+/** Give the starter designs a format, and add premium printed designs (runs once, with the columns above). */
+function seed_print_formats(PDO $pdo): void
+{
+    $fmt = [
+        'Royal Maroon Classic' => ['gatefold', 'foil,envelope,insert'], 'Emerald Mughal Arch' => ['folded', 'foil,laser,envelope,urdu'],
+        'Midnight Gold Luxe' => ['flat', 'foil,velvet,envelope'], 'Blush Floral Garden' => ['folded', 'envelope'],
+        'Marigold Haldi' => ['flat', 'envelope'], 'Ivory Minimal' => ['flat', 'emboss,envelope'],
+        'Lotus Temple' => ['folded', 'foil,envelope'], 'Peacock Teal' => ['flat', 'foil,envelope'],
+    ];
+    $up = $pdo->prepare('UPDATE card_designs SET format = ?, features = ? WHERE title = ?');
+    foreach ($fmt as $t => [$f, $x]) $up->execute([$f, $x, $t]);
+
+    $rows = [
+        ['Pearl Rose Gatefold', 'nikah', 'islamic', 'pearl', 'gatefold', 'foil,medallion,envelope,urdu,insert',
+         'Mint gatefold with white roses in raised gold foil and a laser-cut gold name plate on the doors. Opens to a printed invitation insert; comes with a matching Urdu / English envelope.',
+         85, 110, 100, '300:78,500:72,1000:65', '400 GSM pearl board + gold foil', '7 × 10 in (closed)', 1],
+        ['Shahi Velvet Box', 'wedding', 'traditional', 'royal', 'boxed', 'foil,velvet,medallion,insert',
+         'Rigid velvet-touch box with a gold medallion lid. Holds the invitation, function inserts and room for dry fruits or sweets.',
+         240, 320, 50, '100:220,300:200', 'Rigid board, velvet wrap', '8 × 10 × 1.5 in', 0],
+        ['Noor Laser-Cut Gatefold', 'nikah', 'islamic', 'emerald', 'gatefold', 'laser,foil,envelope,urdu',
+         'Emerald doors with laser-cut jaali arches that let the gold inner card glow through.',
+         72, 95, 100, '300:66,500:60', '350 GSM shimmer + laser cut', '6.5 × 9 in (closed)', 1],
+    ];
+    $chk = $pdo->prepare('SELECT COUNT(*) FROM card_designs WHERE title = ?');
+    $ins = $pdo->prepare('INSERT INTO card_designs (title, category, style, theme, format, features, description, price, mrp, min_qty, tiers, paper, size, featured, sort_order)
+                          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    foreach ($rows as $i => $r) {
+        $chk->execute([$r[0]]);
+        if (!(int)$chk->fetchColumn()) $ins->execute([...$r, -3 + $i]);
     }
 }
 

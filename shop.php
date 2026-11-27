@@ -7,12 +7,14 @@ require __DIR__ . '/inc/editor.php';
 /* Public card catalogue (no login needed to browse). */
 $cat   = array_key_exists($_GET['cat'] ?? '', CARD_CATEGORIES) ? $_GET['cat'] : '';
 $style = array_key_exists($_GET['style'] ?? '', CARD_STYLES) ? $_GET['style'] : '';
+$fmt   = array_key_exists($_GET['fmt'] ?? '', PRINT_FORMATS) ? $_GET['fmt'] : '';
 $q     = clip($_GET['q'] ?? '', 60);
 $sort  = in_array($_GET['sort'] ?? '', ['low', 'high', 'popular', 'new'], true) ? $_GET['sort'] : 'featured';
 
 $where = ['active = 1']; $args = [];
 if ($cat)   { $where[] = 'category = ?'; $args[] = $cat; }
 if ($style) { $where[] = 'style = ?'; $args[] = $style; }
+if ($fmt)   { $where[] = 'format = ?'; $args[] = $fmt; }
 if ($q !== '') { $where[] = '(title LIKE ? OR description LIKE ? OR tags LIKE ?)'; array_push($args, "%$q%", "%$q%", "%$q%"); }
 $order = match ($sort) {
     'low' => 'price ASC', 'high' => 'price DESC', 'popular' => 'orders_count DESC, featured DESC', 'new' => 'id DESC',
@@ -23,31 +25,38 @@ $st->execute($args);
 $designs = $st->fetchAll();
 
 $sample = sample_content();
-$qs = fn(array $over) => '?' . http_build_query(array_filter(array_merge(['cat' => $cat, 'style' => $style, 'q' => $q, 'sort' => $sort === 'featured' ? '' : $sort], $over)));
+$qs = fn(array $over) => '?' . http_build_query(array_filter(array_merge(['cat' => $cat, 'style' => $style, 'fmt' => $fmt, 'q' => $q, 'sort' => $sort === 'featured' ? '' : $sort], $over)));
 
-page_head('Wedding Invitation Cards · ' . SITE_BRAND, 'shop-page');
+page_head('Printed Wedding Invitation Cards · ' . SITE_BRAND, 'shop-page');
 site_nav('shop');
 ?>
 <?= flash_html() ?>
 <main class="shop">
+  <?php kind_switch('print'); ?>
   <section class="shop-hero">
     <div>
-      <h1><span class="script">Beautiful</span> invitation cards,<br>printed &amp; delivered.</h1>
-      <p>Pick a design, type your names, see it live, choose how many — done. Or send a <b>free online invite</b> on WhatsApp in 2 minutes.</p>
+      <h1><span class="script">Real</span> invitation cards,<br>printed &amp; delivered.</h1>
+      <p>Gatefold doors, gold foil, laser-cut name plates, velvet boxes — <b>turn every card around in 3D</b>, open it, see the real photos, type your names and order. We print and deliver to your door.</p>
       <div class="hero-cta">
-        <a class="btn btn-primary" href="#grid">🛍️ Browse cards</a>
-        <a class="btn btn-gold" href="einvite">💌 Free e-invite</a>
+        <a class="btn btn-primary" href="#grid">🖨️ Browse printed cards</a>
+        <a class="btn btn-gold" href="digital">📱 Digital invites</a>
       </div>
-      <div class="trust"><span>✨ Smart wording</span><span>👀 Live preview</span><span>🧮 Count from your guest list</span><span>🚚 Doorstep delivery</span></div>
+      <div class="trust"><span>🧊 360° 3D view</span><span>📷 Real photos</span><span>✨ Smart wording</span><span>🧮 Count from your guest list</span><span>🖼️ Proof on WhatsApp</span><span>🚚 Doorstep delivery</span></div>
     </div>
-    <div class="hero-cards" aria-hidden="true">
-      <div class="hc hc1" data-card='<?= e(json_attr(['theme' => 'emerald', 'content' => $sample])) ?>'></div>
-      <div class="hc hc2" data-card='<?= e(json_attr(['theme' => 'royal', 'content' => $sample])) ?>'></div>
-      <div class="hc hc3" data-card='<?= e(json_attr(['theme' => 'blush', 'content' => $sample])) ?>'></div>
+    <div class="hero-3d" aria-hidden="true">
+      <div class="h3 h3a" data-v3thumb='<?= e(json_attr(['format' => 'folded', 'theme' => 'emerald', 'content' => $sample])) ?>'></div>
+      <div class="h3 h3b" data-v3thumb='<?= e(json_attr(['format' => 'gatefold', 'theme' => 'pearl', 'content' => $sample])) ?>'></div>
+      <div class="h3 h3c" data-v3thumb='<?= e(json_attr(['format' => 'flat', 'theme' => 'royal', 'content' => $sample])) ?>'></div>
     </div>
   </section>
 
   <section class="shop-filters" id="grid">
+    <div class="filters fmt-filters">
+      <a class="chip <?= !$fmt ? 'active' : '' ?>" href="<?= e($qs(['fmt' => ''])) ?>">All formats</a>
+      <?php foreach (PRINT_FORMATS as $k => [$l, $ic]): ?>
+        <a class="chip <?= $fmt === $k ? 'active' : '' ?>" href="<?= e($qs(['fmt' => $k])) ?>"><?= $ic ?> <?= e($l) ?></a>
+      <?php endforeach; ?>
+    </div>
     <div class="filters">
       <a class="chip <?= !$cat ? 'active' : '' ?>" href="<?= e($qs(['cat' => ''])) ?>">All</a>
       <?php foreach (CARD_CATEGORIES as $k => [$l, $ic]): ?>
@@ -77,14 +86,21 @@ site_nav('shop');
   <?php endif; ?>
 
   <section class="dgrid">
-    <?php foreach ($designs as $d): $pub = design_public($d); $off = $pub['mrp'] > $pub['price'] ? (int)round(100 - $pub['price'] / $pub['mrp'] * 100) : 0; ?>
+    <?php foreach ($designs as $d): $pub = design_public($d); $off = $pub['mrp'] > $pub['price'] ? (int)round(100 - $pub['price'] / $pub['mrp'] * 100) : 0;
+          $cover = design_cover($pub); $hover = $pub['gallery'][1]['src'] ?? null; ?>
       <a class="dcard" href="design?id=<?= (int)$d['id'] ?>">
-        <div class="dthumb wc-thumb" data-card='<?= e(json_attr(['theme' => $pub['theme'], 'content' => $sample, 'image' => $pub['image']])) ?>'></div>
+        <?php if ($cover): ?>
+          <div class="dthumb dphoto"><img src="<?= e($cover) ?>" alt="<?= e($d['title']) ?>" loading="lazy"><?php if ($hover): ?><img class="dphoto-2" src="<?= e($hover) ?>" alt="" loading="lazy"><?php endif; ?></div>
+        <?php else: ?>
+          <div class="dthumb d3" data-v3thumb='<?= e(json_attr(['format' => $pub['format'], 'theme' => $pub['theme'], 'content' => $sample, 'image' => $pub['image']])) ?>'></div>
+        <?php endif; ?>
         <?php if ((int)$d['featured']): ?><span class="dbadge">⭐ Bestseller</span><?php endif; ?>
         <?php if ($off): ?><span class="doff"><?= $off ?>% off</span><?php endif; ?>
+        <span class="dfmt"><?= PRINT_FORMATS[$pub['format']][1] ?> <?= e(PRINT_FORMATS[$pub['format']][0]) ?><?= $pub['spin'] ? ' · 360°' : '' ?></span>
         <div class="dinfo">
           <b><?= e($d['title']) ?></b>
           <small><?= CARD_CATEGORIES[$d['category']][1] ?? '🎉' ?> <?= e(CARD_CATEGORIES[$d['category']][0] ?? 'Card') ?> · <?= e(CARD_STYLES[$d['style']] ?? '') ?></small>
+          <?php if ($pub['features']): ?><div class="dfeat"><?php foreach (array_slice($pub['features'], 0, 3) as $fk): ?><span title="<?= e(PRINT_FEATURES[$fk][0]) ?>"><?= PRINT_FEATURES[$fk][1] ?> <?= e(PRINT_FEATURES[$fk][0]) ?></span><?php endforeach; ?></div><?php endif; ?>
           <div class="dprice"><b><?= money($d['price']) ?></b><small>/card</small>
             <?php if ($off): ?><s><?= money($d['mrp']) ?></s><?php endif; ?></div>
           <small class="muted">Min <?= (int)$d['min_qty'] ?> cards<?= $pub['tiers'] ? ' · bulk from ' . money(end($pub['tiers'])[1]) : '' ?></small>
@@ -96,7 +112,7 @@ site_nav('shop');
   <section class="how">
     <h2>How it works</h2>
     <div class="how-grid">
-      <div><span>1</span><b>Pick a design</b><small>Filter by function or style.</small></div>
+      <div><span>1</span><b>Pick a design</b><small>Turn it around in 3D, open it, check the real photos.</small></div>
       <div><span>2</span><b>Make it yours</b><small>✨ Smart wording writes it for you. Live preview as you type.</small></div>
       <div><span>3</span><b>Choose quantity</b><small>Use the exact count from your Guest Calculator.</small></div>
       <div><span>4</span><b>We print &amp; deliver</b><small>Proof on WhatsApp before printing. Track your order.</small></div>
@@ -104,6 +120,7 @@ site_nav('shop');
   </section>
   <footer class="foot">Made with 💖 · <?= e(SITE_BRAND) ?></footer>
 </main>
-<script src="assets/cards.js?v=1"></script>
-<script>document.querySelectorAll('[data-card]').forEach(el => WCard.render(el, JSON.parse(el.dataset.card)));</script>
+<script src="assets/cards.js?v=2"></script>
+<script src="assets/viewer3d.js?v=1"></script>
+<script>document.querySelectorAll('[data-v3thumb]').forEach(el => WView.thumb(el, JSON.parse(el.dataset.v3thumb)));</script>
 <?php page_foot();

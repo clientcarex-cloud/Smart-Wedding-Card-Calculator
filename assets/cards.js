@@ -32,7 +32,48 @@
     feather: '<svg viewBox="0 0 200 50" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.3"><ellipse cx="100" cy="22" rx="10" ry="14"/><ellipse cx="100" cy="22" rx="5" ry="7" fill="currentColor"/><path d="M100 36v12M20 30c30-10 50-10 68-6M180 30c-30-10-50-10-68-6"/></g></svg>',
     line: '<svg viewBox="0 0 200 12" aria-hidden="true"><path d="M20 6h70M110 6h70" stroke="currentColor" stroke-width="1"/><rect x="96" y="2" width="8" height="8" transform="rotate(45 100 6)" fill="currentColor"/></svg>',
   };
-  const THEME_ORN = { royal: 'flourish', blush: 'floral', emerald: 'arch', marigold: 'floral', midnight: 'line', ivory: 'line', lotus: 'lotus', peacock: 'feather' };
+  const THEME_ORN = { royal: 'flourish', blush: 'floral', emerald: 'arch', marigold: 'floral', midnight: 'line', ivory: 'line', lotus: 'lotus', peacock: 'feather', pearl: 'flourish' };
+
+  /* ---------- white rose clusters (SVG), used by the Pearl theme, the 3D print viewer and digital invites ---------- */
+  let uid = 0;
+  function rnd(seed) { let x = seed || 1; return () => (x = (x * 16807) % 2147483647) / 2147483647; }
+  function rose(cx, cy, r, rot, o) {
+    const rings = [[9, 1, .98], [8, .8, .9], [6, .6, .8], [5, .42, .7]];
+    let out = `<g transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)}) rotate(${rot.toFixed(0)})">`;
+    rings.forEach(([n, k, sh], ri) => {
+      for (let i = 0; i < n; i++) {
+        const a = i * 360 / n + ri * 17;
+        out += `<path d="M0 0 C ${(-r * .62 * k).toFixed(1)} ${(-r * .3 * k).toFixed(1)} ${(-r * .5 * k).toFixed(1)} ${(-r * k).toFixed(1)} 0 ${(-r * k).toFixed(1)} C ${(r * .5 * k).toFixed(1)} ${(-r * k).toFixed(1)} ${(r * .62 * k).toFixed(1)} ${(-r * .3 * k).toFixed(1)} 0 0Z" transform="rotate(${a.toFixed(0)})" fill="url(#${o.id}p)" fill-opacity="${sh}" stroke="${o.line}" stroke-width="${o.sw}"/>`;
+      }
+    });
+    out += `<path d="M0 ${(-r * .22).toFixed(1)} C ${(r * .2).toFixed(1)} ${(-r * .22).toFixed(1)} ${(r * .22).toFixed(1)} ${(r * .14).toFixed(1)} 0 ${(r * .14).toFixed(1)} C ${(-r * .14).toFixed(1)} ${(r * .14).toFixed(1)} ${(-r * .14).toFixed(1)} ${(-r * .06).toFixed(1)} 0 ${(-r * .06).toFixed(1)}" fill="none" stroke="${o.line}" stroke-width="${o.sw * 1.3}"/>`;
+    return out + '</g>';
+  }
+  /** Same art as an <img>-ready data URL (cached: the browser draws it once, the page stays light). */
+  const RCACHE = {};
+  function rosesURL(o) {
+    const k = JSON.stringify(o || {});
+    return RCACHE[k] || (RCACHE[k] = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(roses(o).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ')));
+  }
+  /** A corner cluster of roses, leaves and baby's breath. corner: tl|tr|bl|br. */
+  function roses(o) {
+    o = Object.assign({ corner: 'tl', size: 200, petal: '#ffffff', petal2: '#e9efdf', line: '#c9a54a', leaf: '#a9bf98', sw: .9, seed: 7, count: 5 }, o || {});
+    o.id = 'wr' + (++uid);
+    const R = rnd(o.seed), S = o.size;
+    const flip = { tl: '', tr: `translate(${S} 0) scale(-1 1)`, bl: `translate(0 ${S}) scale(1 -1)`, br: `translate(${S} ${S}) scale(-1 -1)` }[o.corner] || '';
+    let leaves = '', dots = '', fl = '';
+    for (let i = 0; i < 9; i++) {
+      const a = R() * 90, d = S * (.25 + R() * .55), x = Math.cos(a * Math.PI / 180) * d, y = Math.sin(a * Math.PI / 180) * d;
+      leaves += `<ellipse cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" rx="${(S * .09).toFixed(1)}" ry="${(S * .035).toFixed(1)}" transform="rotate(${(a + 30 + R() * 40).toFixed(0)} ${x.toFixed(1)} ${y.toFixed(1)})" fill="${o.leaf}" stroke="${o.line}" stroke-width="${o.sw * .6}" opacity=".85"/>`;
+    }
+    for (let i = 0; i < 46; i++) {
+      const a = R() * 90, d = S * (.35 + R() * .6), x = Math.cos(a * Math.PI / 180) * d, y = Math.sin(a * Math.PI / 180) * d;
+      dots += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(S * (.008 + R() * .012)).toFixed(1)}" fill="${o.petal}" stroke="${o.line}" stroke-width="${o.sw * .4}"/>`;
+    }
+    const spots = [[.16, .16, .2], [.46, .1, .14], [.1, .46, .14], [.4, .38, .11], [.7, .06, .09], [.06, .72, .09], [.62, .26, .07]];
+    spots.slice(0, o.count).forEach(([x, y, r]) => { fl += rose(x * S, y * S, r * S, R() * 360, o); });
+    return `<svg viewBox="0 0 ${S} ${S}" aria-hidden="true" class="wc-roses-svg"><defs><radialGradient id="${o.id}p" cx="50%" cy="80%" r="80%"><stop offset="0" stop-color="${o.petal2}"/><stop offset=".55" stop-color="${o.petal}"/><stop offset="1" stop-color="${o.petal}"/></radialGradient></defs><g transform="${flip}">${leaves}${dots}${fl}</g></svg>`;
+  }
 
   /** Render a card. data = {theme, content, image} → HTML string */
   function html(data) {
@@ -46,13 +87,16 @@
       : `<div class="wc-names"><span class="wc-n">Your Names</span></div>`;
     const fam = (c.bride_family || c.groom_family)
       ? `<div class="wc-fam">${c.bride_family ? `<span>${nl(c.bride_family)}</span>` : ''}${c.bride_family && c.groom_family ? '<i>with</i>' : ''}${c.groom_family ? `<span>${nl(c.groom_family)}</span>` : ''}</div>` : '';
+    const corners = t === 'pearl' ? ['tl', 'tr', 'bl', 'br'].map((k, i) => `<img class="wc-rose wc-rose-${k}" alt="" src="${rosesURL({ corner: k, seed: 3 + i * 11, count: k[0] === 't' ? 5 : 4 })}">`).join('') : '';
     return `<div class="wc wc-${esc(t)}${data.image ? ' wc-has-img' : ''}${evs.length > 3 ? ' wc-many' : ''}"${img}>
-      <div class="wc-bg"></div>
+      <div class="wc-bg"></div>${corners}
       <div class="wc-frame">
         <div class="wc-corner tl"></div><div class="wc-corner tr"></div><div class="wc-corner bl"></div><div class="wc-corner br"></div>
         <div class="wc-in">
           ${c.headline ? `<div class="wc-headline">${nl(c.headline)}</div>` : ''}
           <div class="wc-orn">${orn}</div>
+          ${c.blessing ? `<div class="wc-bless"><small>With the blessings of</small>${nl(c.blessing)}</div>` : ''}
+          ${c.hosts ? `<div class="wc-hosts">${nl(c.hosts)}</div>` : ''}
           ${c.intro ? `<div class="wc-intro">${nl(c.intro)}</div>` : ''}
           ${names}
           ${fam}
@@ -143,5 +187,5 @@
     };
   }
 
-  root.WCard = { html, render, suggest, WORDING, fmtDate, fmtTime, esc };
+  root.WCard = { html, render, suggest, roses, rosesURL, WORDING, fmtDate, fmtTime, esc };
 })(window);

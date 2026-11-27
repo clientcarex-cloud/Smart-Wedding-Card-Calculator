@@ -6,6 +6,20 @@ require __DIR__ . '/inc/editor.php';
 
 /* Free online invitation: create / edit with live preview, publish, share on WhatsApp, see RSVPs. */
 const MAX_EINVITES = 20;
+const MAX_PHOTOS = 6;
+
+/** $_FILES['photos'] (multiple) → list of single-file arrays that were actually chosen. */
+function picked_files(string $key): array
+{
+    $f = $_FILES[$key] ?? null;
+    if (!$f || !is_array($f['name'])) return [];
+    $out = [];
+    foreach ($f['name'] as $i => $n) {
+        if ($n === '' || ($f['error'][$i] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) continue;
+        $out[] = ['name' => $n, 'tmp_name' => $f['tmp_name'][$i], 'error' => $f['error'][$i], 'size' => $f['size'][$i]];
+    }
+    return $out;
+}
 $user = current_user();
 $uid  = $user ? (int)$user['id'] : 0;
 $errors = [];
@@ -30,23 +44,36 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     if ($action === 'save') {
         $content = clean_content(json_decode((string)($_POST['content'] ?? ''), true));
-        $theme   = valid_theme((string)($_POST['theme'] ?? 'royal'));
+        $theme   = valid_template((string)($_POST['theme'] ?? 'pearl'));
         $rsvpOn  = !empty($_POST['rsvp_on']) ? 1 : 0;
         $pubOn   = !empty($_POST['published']) ? 1 : 0;
         $title   = trim(($content['bride'] ?: '') . ($content['bride'] && $content['groom'] ? ' & ' : '') . ($content['groom'] ?: '')) ?: 'Our Wedding';
         if ($content['bride'] === '' && $content['groom'] === '') $errors[] = 'Please enter the names.';
+        // couple photos: keep the old ones not ticked for removal, add new uploads (max MAX_PHOTOS)
+        $old = $id && ($ex = my_einvite($id, $uid)) ? (json_decode((string)($ex['photos'] ?? ''), true) ?: []) : [];
+        $rm = array_map('strval', (array)($_POST['rm_photo'] ?? []));
+        $photos = array_values(array_filter($old, fn($p) => !in_array($p, $rm, true)));
+        if (!$errors) {
+            try {
+                foreach (picked_files('photos') as $f) {
+                    if (count($photos) >= MAX_PHOTOS) { flash('err', 'Up to ' . MAX_PHOTOS . ' photos — the extra ones were skipped.'); break; }
+                    $photos[] = save_upload($f);
+                }
+            } catch (RuntimeException $ex) { $errors[] = $ex->getMessage(); }
+        }
+        $photosJson = json_encode(array_values($photos));
         if (!$errors) {
             if ($id && my_einvite($id, $uid)) {
-                db()->prepare('UPDATE einvites SET theme = ?, title = ?, content = ?, rsvp_on = ?, published = ? WHERE id = ? AND user_id = ?')
-                    ->execute([$theme, mb_substr($title, 0, 120), json_encode($content, JSON_UNESCAPED_UNICODE), $rsvpOn, $pubOn, $id, $uid]);
+                db()->prepare('UPDATE einvites SET theme = ?, title = ?, content = ?, photos = ?, rsvp_on = ?, published = ? WHERE id = ? AND user_id = ?')
+                    ->execute([$theme, mb_substr($title, 0, 120), json_encode($content, JSON_UNESCAPED_UNICODE), $photosJson, $rsvpOn, $pubOn, $id, $uid]);
                 flash('ok', '✅ Saved — your link shows the new version.');
             } else {
                 $st = db()->prepare('SELECT COUNT(*) FROM einvites WHERE user_id = ?');
                 $st->execute([$uid]);
                 if ((int)$st->fetchColumn() >= MAX_EINVITES) { flash('err', 'You can keep up to ' . MAX_EINVITES . ' invitations. Delete an old one first.'); redirect('einvite'); }
                 $slug = new_slug($content['bride'], $content['groom']);
-                db()->prepare('INSERT INTO einvites (user_id, slug, theme, title, content, rsvp_on, published) VALUES (?, ?, ?, ?, ?, ?, ?)')
-                    ->execute([$uid, $slug, $theme, mb_substr($title, 0, 120), json_encode($content, JSON_UNESCAPED_UNICODE), $rsvpOn, $pubOn]);
+                db()->prepare('INSERT INTO einvites (user_id, slug, theme, title, content, photos, rsvp_on, published) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+                    ->execute([$uid, $slug, $theme, mb_substr($title, 0, 120), json_encode($content, JSON_UNESCAPED_UNICODE), $photosJson, $rsvpOn, $pubOn]);
                 $id = (int)db()->lastInsertId();
                 flash('ok', '🎉 Your invitation is live! Share it below.');
                 redirect("einvite?id=$id&created=1#share");
@@ -76,18 +103,18 @@ if ($edit) {
 }
 $link = $edit ? base_url() . '/invite?c=' . $edit['slug'] : '';
 
-page_head('Free Online Invitation · ' . SITE_BRAND, 'shop-page editor-page');
+page_head('Digital Invitation · ' . SITE_BRAND, 'shop-page editor-page');
 site_nav('einvite');
 ?>
 <?= flash_html() ?>
 <?php if (!$edit && !$creating): ?>
 <main class="shop narrow">
   <section class="panel">
-    <div class="panel-row"><h2 class="panel-title">💌 My Online Invitations</h2><a class="btn btn-primary" href="einvite?new=1">➕ New</a></div>
+    <div class="panel-row"><h2 class="panel-title">💌 My Digital Invitations</h2><a class="btn btn-primary" href="digital#templates">➕ New</a></div>
     <div class="ilist">
       <?php foreach ($mine as $m): $c = content_from_json($m['content']); ?>
         <a class="irow" href="einvite?id=<?= (int)$m['id'] ?>">
-          <div class="ithumb wc-thumb" data-card='<?= e(json_attr(['theme' => valid_theme($m['theme']), 'content' => $c])) ?>'></div>
+          <div class="ithumb wc-thumb" data-card='<?= e(json_attr(['theme' => valid_template($m['theme']), 'content' => $c])) ?>'></div>
           <div class="iinfo"><b><?= e($m['title']) ?></b>
             <small>👀 <?= (int)$m['views'] ?> views · ✅ <?= (int)$m['rsvp_n'] ?> RSVPs · 👥 <?= (int)$m['guests_n'] ?> coming</small>
             <small><?= (int)$m['disabled'] ? '⛔ Disabled by admin' : ((int)$m['published'] ? '🟢 Live' : '⏸️ Hidden') ?></small></div>
@@ -99,7 +126,9 @@ site_nav('einvite');
 </main>
 <?php else:
     $content = $edit ? content_from_json($edit['content']) : (isset($_POST['content']) ? clean_content(json_decode((string)$_POST['content'], true)) : clean_content([]));
-    $theme = $edit ? valid_theme($edit['theme']) : valid_theme((string)($_POST['theme'] ?? 'royal')); ?>
+    $theme = $edit ? valid_template($edit['theme']) : valid_template((string)($_POST['theme'] ?? $_GET['t'] ?? 'pearl'));
+    $wordStyle = in_array($theme, ['pearl', 'emerald', 'royal'], true) ? 'islamic' : (in_array($theme, ['lotus', 'marigold'], true) ? 'hindu' : 'modern');
+    $myPhotos = $edit ? (json_decode((string)($edit['photos'] ?? ''), true) ?: []) : []; ?>
 <main class="editor">
   <a class="back" href="einvite">‹ My invitations</a>
   <?php if ($edit): ?>
@@ -119,7 +148,7 @@ site_nav('einvite');
     </section>
   <?php endif; ?>
 
-  <form method="post" class="ed-layout" id="einviteForm" novalidate>
+  <form method="post" class="ed-layout" id="einviteForm" enctype="multipart/form-data" novalidate>
     <?= csrf_field() ?>
     <input type="hidden" name="action" value="save">
     <input type="hidden" name="id" value="<?= $edit ? (int)$edit['id'] : 0 ?>">
@@ -127,17 +156,34 @@ site_nav('einvite');
       <div class="ed-preview-in">
         <button type="button" class="icon-btn sm ed-close" data-preview-close aria-label="Close preview">✖️</button>
         <div id="cardPreview" class="card-stage"></div>
-        <div class="sub-lbl center-text">🎨 Colours</div>
-        <?php theme_picker($theme); ?>
+        <button class="btn btn-gold btn-block" type="submit" formaction="invite?preview=1" formtarget="_blank" formnovalidate>👀 Full-screen preview (doors, music, RSVP)</button>
+        <div class="sub-lbl center-text">🎨 Design</div>
+        <div class="tpl-pick" id="themePick" role="radiogroup" aria-label="Invitation design">
+          <?php foreach (DIGITAL_TEMPLATES as $k => [$name, $tag, $motif, $gate, $seal, $for]): ?>
+            <label title="<?= e($tag) ?>"><input type="radio" name="theme" value="<?= $k ?>" <?= $k === $theme ? 'checked' : '' ?>>
+              <span class="tp" style="--gate:<?= e($gate) ?>;--seal:<?= e($seal) ?>"><i></i><b><?= e($name) ?></b><small><?= e($for) ?></small></span></label>
+          <?php endforeach; ?>
+        </div>
       </div>
     </aside>
     <section class="ed-form">
       <header class="ed-head">
-        <h1><?= $edit ? '✏️ Edit invitation' : '💌 Free online invitation' ?></h1>
-        <p class="muted">Type your details — ✨ Smart wording writes the rest. Guests get a beautiful page with countdown, map, add-to-calendar and RSVP.</p>
+        <h1><?= $edit ? '✏️ Edit invitation' : '📱 Digital invitation' ?> <small class="muted">· <?= e(DIGITAL_TEMPLATES[$theme][0]) ?></small></h1>
+        <p class="muted">Type your details — ✨ Smart wording writes the rest. Guests tap a wax seal, the doors open to music and petals, they scratch to reveal the date, see the programme with maps and RSVP. <a href="invite?demo=<?= e($theme) ?>" target="_blank" rel="noopener">See a demo ↗</a></p>
       </header>
       <?php if ($errors): ?><div class="alert"><?php foreach ($errors as $er) echo '<div>⚠️ ' . e($er) . '</div>'; ?></div><?php endif; ?>
-      <?php content_editor($content, 'modern'); ?>
+      <?php content_editor($content, $wordStyle, true); ?>
+      <div class="ed-block">
+        <div class="ed-title"><span>📷</span>Photos <em class="ed-ai">optional · up to <?= MAX_PHOTOS ?></em></div>
+        <?php if ($myPhotos): ?>
+          <div class="ph-grid"><?php foreach ($myPhotos as $p): if (!($u = media_url($p))) continue; ?>
+            <label title="Tick to remove"><img src="<?= e($u) ?>" alt=""><input type="checkbox" name="rm_photo[]" value="<?= e($p) ?>" aria-label="Remove this photo"></label>
+          <?php endforeach; ?></div>
+          <small class="muted">Tick a photo to remove it when you save.</small>
+        <?php endif; ?>
+        <label class="ed-f"><small>Add photos (JPG / PNG / WEBP, max 4 MB each). The first one is shown big in an arch frame.</small>
+          <input type="file" name="photos[]" accept="image/jpeg,image/png,image/webp" multiple></label>
+      </div>
       <div class="ed-block">
         <div class="ed-title"><span>5</span>Options</div>
         <label class="switch"><input type="checkbox" name="rsvp_on" value="1" <?= !$edit || (int)$edit['rsvp_on'] ? 'checked' : '' ?>><span></span>Ask guests to RSVP</label>
@@ -146,7 +192,7 @@ site_nav('einvite');
     </section>
     <div class="order-bar">
       <button type="button" class="btn btn-soft ob-prev" data-preview-open>👀 Preview</button>
-      <div class="ob-total"><small>Always free</small><b>₹0</b></div>
+      <div class="ob-total"><small>Digital invite</small><b>Free</b></div>
       <button class="btn btn-primary" type="submit"><?= !$user ? '🔐 Login &amp; publish' : ($edit ? '💾 Save' : '🚀 Publish free') ?></button>
     </div>
   </form>
@@ -175,9 +221,9 @@ site_nav('einvite');
       <button class="link-btn">🗑️ Delete this invitation</button></form>
   <?php endif; ?>
 </main>
-<script>window.ED = <?= json_attr(['theme' => $theme, 'address' => true, 'draftKey' => $edit ? '' : 'wc_einvite_new', 'preferDraft' => !$edit && !isset($_POST['content'])]) ?>;</script>
-<script src="assets/cards.js?v=1"></script>
-<script src="assets/editor.js?v=1"></script>
+<script>window.ED = <?= json_attr(['theme' => $theme, 'forceTheme' => !$edit && isset($_GET['t']), 'address' => true, 'draftKey' => $edit ? '' : 'wc_einvite_new', 'preferDraft' => !$edit && !isset($_POST['content'])]) ?>;</script>
+<script src="assets/cards.js?v=2"></script>
+<script src="assets/editor.js?v=2"></script>
 <?php if ($edit): ?>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script>
@@ -186,7 +232,7 @@ site_nav('einvite');
 </script>
 <?php endif; ?>
 <?php endif; ?>
-<?php if (!$edit && !$creating): ?><script src="assets/cards.js?v=1"></script><?php endif; ?>
+<?php if (!$edit && !$creating): ?><script src="assets/cards.js?v=2"></script><?php endif; ?>
 <script>
 document.querySelectorAll('[data-card]').forEach(el => WCard.render(el, JSON.parse(el.dataset.card)));
 document.querySelectorAll('[data-copy]').forEach(b => b.addEventListener('click', () => {

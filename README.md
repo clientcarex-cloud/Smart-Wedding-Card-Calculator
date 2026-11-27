@@ -16,6 +16,19 @@ Mobile-friendly PHP app to count wedding invitation cards and guests per functio
   📋 paste many lines or load a CSV (re-import updates existing names), ☑️ select many → change functions or delete.
 - Table view, share summary, CSV export, print.
 
+## 🖨️ Printed cards vs 📱 Digital invites
+The shop is split in two (big switch at the top of both pages):
+- **Printed Cards** (`shop`): each design has a format — flat, folded (book), **gatefold** (two doors) or **box** —
+  plus finishing badges (gold foil, laser-cut, metal name plate, envelope…). Every card can be **turned all the way
+  round in 3D**, opened, zoomed into, and its matching envelope shown; the gold foil catches the light as it turns.
+  The 3D model updates live as the customer types their wording.
+  Admins can add **real photos** (labelled: cover, inside, envelope…) and a **360° photo spin** (24–36 turntable
+  photos named 01.jpg, 02.jpg …; upload in batches of 20 if the host limits uploads) in Admin → Catalog.
+- **Digital Invites** (`digital`): nine animated templates with live demos (`invite?demo=pearl` …). Guests tap a
+  wax seal, doors swing open to a music box and falling petals, they scratch to reveal the date, see a live
+  countdown, the programme timeline with maps & add-to-calendar, dress code / travel / stay / gifts, photos and RSVP —
+  in English, اردو or हिन्दी. The editor has a full-screen preview before publishing.
+
 ## 🛍️ Card shop, free e-invites & Super Admin
 - **Card shop** (`shop.php`, open to everyone): browse designs by function / style, search, sort.
   Open a design → type names → **✨ Smart wording** writes the invitation (Islamic, Hindu, Christian, Sikh,

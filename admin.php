@@ -23,6 +23,19 @@ if (($_GET['a'] ?? '') === 'exit_view') {
 
 $admin = require_admin();
 $aid   = (int)$admin['id'];
+/** Chosen files of a multiple file input, as single-file arrays. */
+function admin_files(string $key): array
+{
+    $f = $_FILES[$key] ?? null;
+    if (!$f || !is_array($f['name'])) return [];
+    $out = [];
+    foreach ($f['name'] as $i => $n) {
+        if ($n === '' || ($f['error'][$i] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) continue;
+        $out[] = ['name' => $n, 'tmp_name' => $f['tmp_name'][$i], 'error' => $f['error'][$i], 'size' => $f['size'][$i]];
+    }
+    return $out;
+}
+
 $tab   = in_array($_GET['t'] ?? '', ['overview', 'users', 'orders', 'catalog', 'einvites', 'log'], true) ? $_GET['t'] : 'overview';
 
 /* ================================================================
@@ -98,6 +111,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'category' => array_key_exists($_POST['category'] ?? '', CARD_CATEGORIES) ? $_POST['category'] : 'wedding',
                     'style' => array_key_exists($_POST['style'] ?? '', CARD_STYLES) ? $_POST['style'] : 'modern',
                     'theme' => valid_theme((string)($_POST['theme'] ?? '')),
+                    'format' => array_key_exists($_POST['format'] ?? '', PRINT_FORMATS) ? $_POST['format'] : 'flat',
+                    'features' => implode(',', array_values(array_intersect(array_keys(PRINT_FEATURES), (array)($_POST['features'] ?? [])))),
                     'description' => clip($_POST['description'] ?? '', 1000),
                     'price' => max(0, round((float)($_POST['price'] ?? 0), 2)),
                     'mrp' => max(0, round((float)($_POST['mrp'] ?? 0), 2)),
@@ -115,6 +130,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($f['price'] <= 0) throw new RuntimeException('Please enter the price per card.');
                 if (!empty($_FILES['image']['name'])) $f['image'] = save_upload($_FILES['image']);
                 if (!empty($_POST['remove_image'])) $f['image'] = null;
+
+                // real photos (labelled) and 360° turntable frames
+                $cur = ['gallery' => '[]', 'spin' => '[]'];
+                if ($id) { $st = db()->prepare('SELECT gallery, spin FROM card_designs WHERE id = ?'); $st->execute([$id]); $cur = $st->fetch() ?: $cur; }
+                $rmG = array_map('strval', (array)($_POST['rm_gallery'] ?? []));
+                $labels = (array)($_POST['gal_label'] ?? []);
+                $gal = [];
+                foreach (json_decode((string)$cur['gallery'], true) ?: [] as $g) {
+                    if (in_array($g['f'] ?? '', $rmG, true)) continue;
+                    $gal[] = ['f' => $g['f'], 'l' => clip($labels[$g['f']] ?? ($g['l'] ?? ''), 40)];
+                }
+                $newLabel = clip($_POST['gal_new_label'] ?? '', 40);
+                foreach (admin_files('gallery_new') as $i => $file) {
+                    if (count($gal) >= 12) break;
+                    $gal[] = ['f' => save_upload($file), 'l' => $newLabel !== '' ? $newLabel . (count(admin_files('gallery_new')) > 1 ? ' ' . ($i + 1) : '') : ''];
+                }
+                $f['gallery'] = json_encode($gal);
+                $spin = empty($_POST['clear_spin']) ? (json_decode((string)$cur['spin'], true) ?: []) : [];
+                $frames = admin_files('spin_new');
+                if ($frames) {
+                    usort($frames, fn($a, $b) => strnatcasecmp($a['name'], $b['name']));   // 01.jpg, 02.jpg … in turntable order
+                    // added after the frames already there, so a long turntable set can go up in batches
+                    // (many hosts accept only 20 files per upload)
+                    foreach ($frames as $file) { if (count($spin) >= 72) break; $spin[] = save_upload($file); }
+                }
+                $f['spin'] = json_encode($spin);
                 if ($id) {
                     $set = implode(', ', array_map(fn($k) => "`$k` = ?", array_keys($f)));
                     db()->prepare("UPDATE card_designs SET $set WHERE id = ?")->execute([...array_values($f), $id]);
@@ -364,7 +405,7 @@ $tabs = ['overview' => '📊 Overview', 'users' => '👥 Users', 'orders' => '�
 <?php elseif ($tab === 'catalog'):
     $editId = $_GET['edit'] ?? null;
     if ($editId !== null):
-        $d = ['id' => 0, 'title' => '', 'category' => 'wedding', 'style' => 'traditional', 'theme' => 'royal', 'description' => '', 'price' => '', 'mrp' => '', 'min_qty' => 100,
+        $d = ['id' => 0, 'title' => '', 'category' => 'wedding', 'style' => 'traditional', 'theme' => 'royal', 'format' => 'flat', 'features' => 'envelope', 'gallery' => '[]', 'spin' => '[]', 'description' => '', 'price' => '', 'mrp' => '', 'min_qty' => 100,
               'tiers' => '', 'paper' => '', 'size' => '', 'days' => 7, 'tags' => '', 'featured' => 0, 'active' => 1, 'sort_order' => 0, 'image' => null];
         if ((int)$editId) { $st = db()->prepare('SELECT * FROM card_designs WHERE id = ?'); $st->execute([(int)$editId]); $d = $st->fetch() ?: $d; } ?>
   <section class="panel">
@@ -374,6 +415,7 @@ $tabs = ['overview' => '📊 Overview', 'users' => '👥 Users', 'orders' => '�
       <?= csrf_field() ?><input type="hidden" name="a" value="design_save"><input type="hidden" name="id" value="<?= (int)$d['id'] ?>">
       <div class="df-grid">
         <div class="df-preview"><div id="cardPreview" class="card-stage"></div>
+          <?php if ((int)$d['id']): ?><a class="btn btn-soft btn-block" href="design?id=<?= (int)$d['id'] ?>" target="_blank">🧊 Open 3D view</a><?php endif; ?>
           <div class="sub-lbl center-text">Colour theme</div><?php theme_picker(valid_theme($d['theme'])); ?></div>
         <div class="df-fields">
           <label class="ed-f"><small>Design name</small><input name="title" maxlength="100" required value="<?= e($d['title']) ?>"></label>
@@ -385,6 +427,12 @@ $tabs = ['overview' => '📊 Overview', 'users' => '👥 Users', 'orders' => '�
             <label class="ed-f"><small>Minimum quantity</small><input name="min_qty" type="number" min="1" value="<?= (int)$d['min_qty'] ?>"></label>
             <label class="ed-f"><small>Ready in (days)</small><input name="days" type="number" min="1" max="90" value="<?= (int)$d['days'] ?>"></label>
           </div>
+          <div class="ed-grid2">
+            <label class="ed-f"><small>Card format <i>(drives the 3D view)</i></small><select name="format"><?php foreach (PRINT_FORMATS as $k => [$l, $ic, $help]): ?><option value="<?= $k ?>" <?= ($d['format'] ?? 'flat') === $k ? 'selected' : '' ?>><?= $ic ?> <?= e($l) ?> — <?= e($help) ?></option><?php endforeach; ?></select></label>
+            <div></div>
+          </div>
+          <div class="ed-f"><small>Finishing</small><div class="feat-checks"><?php $fs = design_features($d); foreach (PRINT_FEATURES as $k => [$l, $ic]): ?>
+            <label class="chip"><input type="checkbox" name="features[]" value="<?= $k ?>" <?= in_array($k, $fs, true) ? 'checked' : '' ?>> <?= $ic ?> <?= e($l) ?></label><?php endforeach; ?></div></div>
           <label class="ed-f"><small>Bulk prices — <i>qty:price, e.g. 300:40, 500:36</i></small><input name="tiers" value="<?= e($d['tiers']) ?>" placeholder="300:40, 500:36, 1000:32"></label>
           <div class="ed-grid2">
             <label class="ed-f"><small>Paper</small><input name="paper" maxlength="120" value="<?= e($d['paper']) ?>" placeholder="350 GSM matte + gold foil"></label>
@@ -394,6 +442,25 @@ $tabs = ['overview' => '📊 Overview', 'users' => '👥 Users', 'orders' => '�
           <label class="ed-f"><small>Search tags</small><input name="tags" maxlength="255" value="<?= e($d['tags']) ?>" placeholder="gold, laser cut, scroll"></label>
           <label class="ed-f"><small>Background photo <i>(optional — JPG/PNG/WEBP, max 4 MB; shown softly behind the text)</i></small><input type="file" name="image" accept="image/jpeg,image/png,image/webp" id="imgIn"></label>
           <?php if ($d['image']): ?><label class="switch"><input type="checkbox" name="remove_image" value="1"><span></span>Remove current photo</label><?php endif; ?>
+          <fieldset class="ad-media">
+            <legend>📷 Real photos of the printed card <i>(up to 12 — cover, open, inside, envelope, close-ups…)</i></legend>
+            <?php $gal = json_decode((string)($d['gallery'] ?? ''), true) ?: []; if ($gal): ?>
+              <div class="ad-gal"><?php foreach ($gal as $g): if (!($u = media_url($g['f'] ?? ''))) continue; ?>
+                <div><img src="<?= e($u) ?>" alt=""><input name="gal_label[<?= e($g['f']) ?>]" value="<?= e($g['l'] ?? '') ?>" maxlength="40" placeholder="Label" aria-label="Photo label">
+                  <label><input type="checkbox" name="rm_gallery[]" value="<?= e($g['f']) ?>"> remove</label></div>
+              <?php endforeach; ?></div>
+            <?php endif; ?>
+            <div class="ed-grid2">
+              <label class="ed-f"><small>Add photos</small><input type="file" name="gallery_new[]" accept="image/jpeg,image/png,image/webp" multiple></label>
+              <label class="ed-f"><small>Label for new photos</small><input name="gal_new_label" maxlength="40" placeholder="e.g. Inside / Envelope / Close-up"></label>
+            </div>
+          </fieldset>
+          <fieldset class="ad-media">
+            <legend>🔄 360° photo spin <i>(optional)</i></legend>
+            <small class="muted">Put the card on a turntable (or turn it by hand) and take 24–36 photos all the way round, same distance and light. Name them in order (01.jpg, 02.jpg …) and upload all at once — customers drag to turn the real card.</small>
+            <?php $sp = json_decode((string)($d['spin'] ?? ''), true) ?: []; if ($sp): ?><p>✅ <?= count($sp) ?> frames uploaded. <label><input type="checkbox" name="clear_spin" value="1"> remove them (start again)</label></p><?php endif; ?>
+            <label class="ed-f"><small><?= $sp ? 'Add the next frames' : 'Upload frames' ?> (max 72 in total; if your host allows only 20 files at once, upload 01–20, save, then 21–36)</small><input type="file" name="spin_new[]" accept="image/jpeg,image/png,image/webp" multiple></label>
+          </fieldset>
           <div class="ed-grid2">
             <label class="ed-f"><small>Sort order</small><input name="sort_order" type="number" value="<?= (int)$d['sort_order'] ?>"></label>
             <div></div>
@@ -405,7 +472,7 @@ $tabs = ['overview' => '📊 Overview', 'users' => '👥 Users', 'orders' => '�
       </div>
     </form>
   </section>
-  <script src="assets/cards.js?v=1"></script>
+  <script src="assets/cards.js?v=2"></script>
   <script>
   (function () {
     const sample = <?= json_attr(sample_content()) ?>;
@@ -481,6 +548,6 @@ $tabs = ['overview' => '📊 Overview', 'users' => '👥 Users', 'orders' => '�
   </section>
 <?php endif; ?>
 </main>
-<?php if ($tab !== 'catalog' || ($_GET['edit'] ?? null) === null): ?><script src="assets/cards.js?v=1"></script><?php endif; ?>
+<?php if ($tab !== 'catalog' || ($_GET['edit'] ?? null) === null): ?><script src="assets/cards.js?v=2"></script><?php endif; ?>
 <script>document.querySelectorAll('[data-card]').forEach(el => WCard.render(el, JSON.parse(el.dataset.card)));</script>
 <?php page_foot();

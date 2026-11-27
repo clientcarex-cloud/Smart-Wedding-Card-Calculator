@@ -15,8 +15,9 @@ function page_head(string $title, string $bodyClass = '', string $extraHead = ''
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600&family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Great+Vibes&family=Playfair+Display:ital,wght@0,600;1,500&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="assets/style.css?v=10">
-  <link rel="stylesheet" href="assets/cards.css?v=1">
-  <link rel="stylesheet" href="assets/shop.css?v=1">
+  <link rel="stylesheet" href="assets/cards.css?v=2">
+  <link rel="stylesheet" href="assets/shop.css?v=2">
+  <link rel="stylesheet" href="assets/viewer.css?v=1">
   <?= $extraHead ?>
 </head>
 <body class="<?= e($bodyClass) ?>">
@@ -31,8 +32,9 @@ function site_nav(string $active = ''): void
 {
     $u = current_user();
     $links = [
-        'shop'    => ['shop', '🛍️', 'Cards'],
-        'einvite' => ['einvite', '💌', 'Free E-Invite'],
+        'shop'    => ['shop', '🖨️', 'Printed Cards'],
+        'digital' => ['digital', '📱', 'Digital Invites'],
+        'einvite' => ['einvite', '💌', 'My Invites'],
         'calc'    => ['dashboard', '🧮', 'Guest Calculator'],
         'orders'  => ['orders', '📦', 'My Orders'],
     ];
@@ -53,6 +55,17 @@ function site_nav(string $active = ''): void
     <a class="btn btn-primary sn-login" href="./">Login</a>
   <?php endif; ?>
 </header>
+<?php }
+
+/** Big switch between the two kinds of invitation we sell. */
+function kind_switch(string $on): void
+{ ?>
+  <nav class="kind-switch" aria-label="Invitation type">
+    <a href="shop" class="ks ks-print <?= $on === 'print' ? 'on' : '' ?>" <?= $on === 'print' ? 'aria-current="page"' : '' ?>>
+      <span class="ks-ic">🖨️</span><span><b>Printed Cards</b><small>Real cards · foil, gatefold, boxes · delivered</small></span></a>
+    <a href="digital" class="ks ks-digital <?= $on === 'digital' ? 'on' : '' ?>" <?= $on === 'digital' ? 'aria-current="page"' : '' ?>>
+      <span class="ks-ic">📱</span><span><b>Digital Invites</b><small>Animated invite link · music · RSVP · WhatsApp</small></span></a>
+  </nav>
 <?php }
 
 function page_foot(): void

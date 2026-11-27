@@ -18,6 +18,41 @@ const CARD_THEMES = [
     'ivory'    => ['Ivory Minimal',  '#fbf7ef', '#3d3a35'],
     'lotus'    => ['Lotus Temple',   '#fff1df', '#c4501c'],
     'peacock'  => ['Peacock Teal',   '#0d5c63', '#f2c14e'],
+    'pearl'    => ['Pearl Rose',     '#e8f1e6', '#8c1d3a'],
+];
+
+/** How a printed card is made: key => [label, emoji, short help]. Drives the 3D viewer. */
+const PRINT_FORMATS = [
+    'flat'     => ['Flat card',       '🃏', 'Single thick card, printed front & back'],
+    'folded'   => ['Folded (book)',   '📖', 'Opens like a book — cover + inside spread'],
+    'gatefold' => ['Gatefold',        '🚪', 'Two doors open from the centre to reveal the invitation'],
+    'boxed'    => ['Box / Premium',   '🎁', 'Rigid box with lid — card and gifts inside'],
+];
+
+/** Finishing extras shown as badges: key => [label, emoji] */
+const PRINT_FEATURES = [
+    'foil'     => ['Gold foil',          '✨'],
+    'laser'    => ['Laser-cut',          '🔆'],
+    'emboss'   => ['Embossed',           '🫧'],
+    'medallion'=> ['Metal name plate',   '🏅'],
+    'envelope' => ['Matching envelope',  '✉️'],
+    'insert'   => ['Extra insert cards', '🗂️'],
+    'urdu'     => ['Urdu / Hindi text',  '🖋️'],
+    'velvet'   => ['Velvet touch',       '🧶'],
+];
+
+/** Digital (online) invitation templates. Keys are card themes, so old e-invites keep working.
+ *  key => [name, tagline, motif, gate colour, seal colour, best for] */
+const DIGITAL_TEMPLATES = [
+    'pearl'    => ['Pearl Rose',      'Mint paper, white roses & maroon script', 'rose',    '#dfeadb', '#b8c9b4', 'Nikah · Vidai · Walima'],
+    'royal'    => ['Shahi Maroon',    'Velvet maroon with Mughal gold',          'mughal',  '#5e1530', '#b8862f', 'Wedding · Reception'],
+    'emerald'  => ['Emerald Noor',    'Emerald jaali, crescent & lanterns',      'crescent','#0f4d3c', '#c9a24a', 'Nikah · Walima'],
+    'midnight' => ['Midnight Mehfil', 'Starry navy night with gold lines',       'stars',   '#141b2e', '#c6a15b', 'Reception · Sangeet'],
+    'blush'    => ['Blush Garden',    'Soft pink petals & watercolour',          'petals',  '#f7d9e2', '#d48aa3', 'Engagement · Wedding'],
+    'marigold' => ['Genda Phool',     'Sunny marigold garlands',                 'marigold','#ffcf4d', '#d0621a', 'Haldi · Mehndi · Manja'],
+    'lotus'    => ['Kamal Utsav',     'Saffron lotus temple art',                'lotus',   '#ffe3c2', '#c4501c', 'Shubh Vivah · Puja'],
+    'peacock'  => ['Mor Pankh',       'Peacock teal with jewel accents',         'peacock', '#0d5c63', '#e2b04a', 'Sangeet · Engagement'],
+    'ivory'    => ['Ivory Script',    'Clean ivory, fine lines, modern',         'minimal', '#f4efe4', '#9b8f7c', 'Modern · Court wedding'],
 ];
 
 const CARD_CATEGORIES = [
@@ -97,6 +132,14 @@ function clean_content(mixed $c): array
         'rsvp'         => clip($c['rsvp'] ?? '', 200),
         'closing'      => clip($c['closing'] ?? '', 200),
         'hashtag'      => clip($c['hashtag'] ?? '', 40),
+        // extra lines used by richer cards & digital invites (all optional)
+        'blessing'     => clip($c['blessing'] ?? '', 200),
+        'hosts'        => clip($c['hosts'] ?? '', 200),
+        'dress_women'  => clip($c['dress_women'] ?? '', 160),
+        'dress_men'    => clip($c['dress_men'] ?? '', 160),
+        'travel'       => clip($c['travel'] ?? '', 300),
+        'stay'         => clip($c['stay'] ?? '', 300),
+        'gifts'        => clip($c['gifts'] ?? '', 300),
         'events'       => [],
     ];
     foreach (array_slice(is_array($c['events'] ?? null) ? $c['events'] : [], 0, MAX_EVENTS_ON_CARD) as $ev) {
@@ -208,7 +251,25 @@ function design_public(array $d): array
         'category' => $d['category'], 'style' => $d['style'],
         'price' => (float)$d['price'], 'mrp' => (float)$d['mrp'], 'min' => (int)$d['min_qty'],
         'tiers' => parse_tiers((string)$d['tiers']), 'image' => media_url($d['image']),
+        'format' => isset(PRINT_FORMATS[$d['format'] ?? '']) ? $d['format'] : 'flat',
+        'features' => design_features($d),
+        'gallery' => array_values(array_filter(array_map(
+            fn($g) => ($u = media_url($g['f'] ?? '')) ? ['src' => $u, 'label' => (string)($g['l'] ?? '')] : null,
+            json_decode((string)($d['gallery'] ?? ''), true) ?: []))),
+        'spin' => array_values(array_filter(array_map('media_url', json_decode((string)($d['spin'] ?? ''), true) ?: []))),
     ];
+}
+
+/** ['foil', 'envelope', …] — only known keys. */
+function design_features(array $d): array
+{
+    return array_values(array_filter(explode(',', (string)($d['features'] ?? '')), fn($k) => isset(PRINT_FEATURES[$k])));
+}
+
+/** The best picture for a design card in the shop grid: first real photo, else null (3D art is drawn). */
+function design_cover(array $pub): ?string
+{
+    return $pub['gallery'][0]['src'] ?? ($pub['spin'][0] ?? null);
 }
 
 /** Total cards of the user's own list (to fill the order quantity in one tap). */
@@ -217,4 +278,72 @@ function my_list_cards(int $uid): int
     $st = db()->prepare('SELECT COALESCE(SUM(g.cards), 0) FROM member_groups g JOIN weddings w ON w.id = g.wedding_id WHERE w.owner_id = ?');
     $st->execute([$uid]);
     return (int)$st->fetchColumn();
+}
+
+/* ---------------- Digital invitations ---------------- */
+
+function valid_template(string $t): string
+{
+    return isset(DIGITAL_TEMPLATES[$t]) ? $t : 'pearl';
+}
+
+/** Demo wording for a template's live preview (no database involved). */
+function digital_sample(string $tpl): array
+{
+    $islamic = in_array($tpl, ['pearl', 'emerald', 'royal'], true);
+    $hindu   = in_array($tpl, ['lotus', 'marigold'], true);
+    $d = fn(int $days) => date('Y-m-d', strtotime("+$days days"));
+    $base = [
+        'bride' => 'Ayesha', 'groom' => 'Fahad',
+        'bride_family' => 'D/o Mr. & Mrs. Imran Siddiqui', 'groom_family' => 'S/o Mr. & Mrs. Salim Ahmed',
+        'dress_women' => 'Pastel or jewel tones', 'dress_men' => 'Sherwani or formal suit',
+        'travel' => 'Valet parking at the venue. A shuttle leaves the city centre at 7:00 PM.',
+        'stay' => 'Rooms are reserved for outstation guests at a hotel 5 minutes from the venue.',
+        'gifts' => 'Your presence and duas are the greatest gift we could ask for.',
+        'rsvp' => 'RSVP: Imran +91 98xxxxxx10', 'hashtag' => '#AyeshaWedsFahad',
+    ];
+    if ($islamic) {
+        return clean_content($base + [
+            'headline' => 'بسم الله الرحمن الرحيم', 'blessing' => 'Late Mr. & Mrs. Abdul Kareem Sahab',
+            'hosts' => 'Mrs. & Mr. Imran Siddiqui', 'intro' => 'solicit your gracious presence on the auspicious occasion of the Nikah of their daughter',
+            'message' => '"And among His signs is that He created for you mates from among yourselves, that you may dwell in tranquility with them." — Qur\'an 30:21',
+            'closing' => 'With best compliments from the Siddiqui Family',
+            'events' => [
+                ['name' => 'Mehndi', 'date' => $d(58), 'time' => '19:00', 'venue' => "Bride's Residence", 'address' => 'Banjara Hills, Hyderabad'],
+                ['name' => 'Nikah', 'date' => $d(60), 'time' => '13:30', 'venue' => 'Masjid-e-Noor', 'address' => 'Tolichowki, Hyderabad'],
+                ['name' => 'Walima', 'date' => $d(61), 'time' => '20:00', 'venue' => 'Unique Palace', 'address' => 'Errakunta, Hyderabad'],
+            ],
+        ]);
+    }
+    if ($hindu) {
+        return clean_content(array_merge($base, [
+            'bride' => 'Ananya', 'groom' => 'Rohan', 'bride_family' => 'D/o Mr. & Mrs. Suresh Sharma', 'groom_family' => 'S/o Mr. & Mrs. Vikram Rao',
+            'headline' => '॥ श्री गणेशाय नमः ॥', 'blessing' => 'Smt. & Shri Ramesh Sharma', 'hosts' => 'Mr. & Mrs. Suresh Sharma',
+            'intro' => 'with the blessings of Lord Ganesha, joyfully invite you to the wedding of',
+            'message' => 'Please grace the occasion and bless the couple as they take the seven sacred vows.',
+            'gifts' => 'Your blessings are the greatest gift.', 'closing' => 'With warm regards from the Sharma Family', 'hashtag' => '#AnanyaWedsRohan',
+            'events' => [
+                ['name' => 'Haldi', 'date' => $d(58), 'time' => '10:00', 'venue' => 'Sharma Niwas', 'address' => 'Jubilee Hills, Hyderabad'],
+                ['name' => 'Sangeet', 'date' => $d(59), 'time' => '19:00', 'venue' => 'Rose Garden Lawns', 'address' => 'Gachibowli, Hyderabad'],
+                ['name' => 'Wedding', 'date' => $d(60), 'time' => '20:30', 'venue' => 'Grand Palace Hall', 'address' => 'Madhapur, Hyderabad'],
+            ],
+        ]));
+    }
+    return clean_content($base + [
+        'headline' => 'Together with their families', 'hosts' => '',
+        'intro' => 'joyfully invite you to celebrate the wedding of',
+        'message' => 'Good food, great music and lots of love — your presence is all the present we need.',
+        'closing' => 'With love, Ayesha & Fahad',
+        'events' => [
+            ['name' => 'Sangeet', 'date' => $d(59), 'time' => '19:00', 'venue' => 'Rose Garden Lawns', 'address' => 'Gachibowli, Hyderabad'],
+            ['name' => 'Wedding', 'date' => $d(60), 'time' => '19:30', 'venue' => 'Grand Palace Hall', 'address' => 'Madhapur, Hyderabad'],
+            ['name' => 'Reception', 'date' => $d(61), 'time' => '20:00', 'venue' => 'Taj Krishna', 'address' => 'Banjara Hills, Hyderabad'],
+        ],
+    ]);
+}
+
+/** ['media.php?f=…', …] from the e-invite photos column. */
+function einvite_photos(?string $json): array
+{
+    return array_values(array_filter(array_map('media_url', json_decode((string)$json, true) ?: [])));
 }

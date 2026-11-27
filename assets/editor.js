@@ -13,7 +13,7 @@
   if (cfg.draftKey) {
     try {
       const d = JSON.parse(localStorage.getItem(cfg.draftKey) || 'null');
-      if (d && d.content && (cfg.preferDraft || !hasText(content))) { content = d.content; if (d.theme) setTheme(d.theme); }
+      if (d && d.content && (cfg.preferDraft || !hasText(content))) { content = d.content; if (d.theme && !cfg.forceTheme) setTheme(d.theme); }
     } catch (e) { /* storage blocked: fine */ }
   }
   content.events = Array.isArray(content.events) ? content.events : [];
