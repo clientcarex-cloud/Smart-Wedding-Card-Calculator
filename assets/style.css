@@ -637,3 +637,31 @@ body.can-live:not(.can-edit) .dock { grid-template-columns: 1fr; justify-items: 
   .gtable.xls thead { display: table-header-group; }
   .gtable.xls tr { page-break-inside: avoid; }
 }
+
+/* v7 — categories + drag & drop ordering */
+.cat-filters { margin-bottom: 6px; }
+.cat-sel { height: 40px; max-width: 60%; border: 1px solid var(--line); border-radius: 10px; background: #faf3f5; padding: 0 8px; font: inherit; font-size: .9rem; font-weight: 600; color: var(--maroon); }
+.cat-sel.wide { max-width: none; width: 100%; background: #fff; }
+.cat-head {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
+  padding: 8px 12px 6px; background: #faf1f4; border-bottom: 1px solid var(--line); color: var(--maroon);
+}
+.cat-head b { font-size: .86rem; font-weight: 700; }
+.cat-head small { color: var(--muted); font-size: .72rem; font-weight: 600; white-space: nowrap; }
+.grow + .cat-head { border-top: 1px solid var(--line); }
+.cat-empty { padding: 12px; text-align: center; color: #b9a6ae; font-size: .8rem; border-bottom: 1px solid var(--line); background: repeating-linear-gradient(135deg, #fff, #fff 8px, #fcf7f9 8px, #fcf7f9 16px); }
+.drag {
+  flex: 0 0 auto; width: 22px; margin-left: -4px; display: grid; place-items: center; align-self: stretch;
+  color: #c5aeb7; font-size: 1.1rem; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none;
+}
+.drag:hover { color: var(--maroon); }
+.drag-on, .drag-on * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
+.grow.dragging, .cat-item.dragging { position: relative; z-index: 2; background: #fff8e6 !important; box-shadow: 0 8px 22px -8px rgba(94,21,48,.45); }
+.cat-item { gap: 8px; }
+.gtable tr.cat-tr td { background: #faf1f4; color: var(--maroon); font-weight: 700; }
+.gtable tr.cat-tr small { font-weight: 500; color: var(--muted); }
+@media print {
+  .cat-filters, .drag { display: none !important; }
+  .gtable.xls tr.cat-tr td { background: #f7f7f7 !important; color: #000; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .gtable.xls tr.cat-tr small { color: #444; }
+}

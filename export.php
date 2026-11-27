@@ -6,9 +6,14 @@ $user = require_login();
 $w = wedding_for((int)($_GET['w'] ?? $_SESSION['wid'] ?? 0), (int)$user['id']);
 if (!$w) redirect('dashboard.php');
 if (!$w['can_print']) { flash('err', 'Ask the owner for 🖨️ Print permission to export.'); redirect('dashboard.php?w=' . (int)$w['id']); }
-$st = db()->prepare('SELECT * FROM member_groups WHERE wedding_id = ? ORDER BY name');
+$st = db()->prepare('SELECT * FROM member_groups WHERE wedding_id = ? ORDER BY sort_order, id');
 $st->execute([$w['id']]);
 $groups = $st->fetchAll();
+// by category (in the list's order, groups without one last), then the custom drag & drop order
+$CATS = categories_for($w);
+$catIdx = array_flip(array_column($CATS, 'k'));
+$catName = array_column($CATS, 'l', 'k');
+usort($groups, fn($a, $b) => [$catIdx[$a['category']] ?? 999, $a['sort_order'], $a['id']] <=> [$catIdx[$b['category']] ?? 999, $b['sort_order'], $b['id']]);
 $EV = events_for($w);
 $rows = array_map(fn($g) => group_events($g, $EV), $groups);
 
@@ -18,7 +23,7 @@ header('Content-Disposition: attachment; filename="wedding-cards-' . date('Y-m-d
 $out = fopen('php://output', 'w');
 fwrite($out, "\xEF\xBB\xBF"); // UTF-8 BOM so Excel shows names correctly
 
-$head = ['Member Group Name', 'Members'];
+$head = ['Category', 'Member Group Name', 'Members'];
 foreach ($EV as $e) $head[] = $e['label'];
 $head[] = 'Cards';
 fputcsv($out, $head, ',', '"', '');
@@ -28,7 +33,7 @@ $safe = fn(string $v) => preg_match('/^[=+\-@\t\r]/', $v) ? "'" . $v : $v;
 
 $tot = ['members' => 0];
 foreach ($groups as $i => $g) {
-    $row = [$safe($g['name']), (int)$g['members']];
+    $row = [$safe($catName[$g['category']] ?? ''), $safe($g['name']), (int)$g['members']];
     foreach (array_keys($EV) as $k) {
         $row[] = $rows[$i]["{$k}_on"] ? 'Yes (' . $rows[$i]["{$k}_count"] . ')' : 'No';
     }
@@ -37,7 +42,7 @@ foreach ($groups as $i => $g) {
     $tot['members'] += (int)$g['members'];
 }
 
-$foot = ['TOTAL', $tot['members']];
+$foot = ['', 'TOTAL', $tot['members']];
 foreach (array_keys($EV) as $k) {
     // a function with 0 guests does not need a card
     $cards  = count(array_filter($rows, fn($r) => $r["{$k}_on"] && $r["{$k}_count"] > 0));

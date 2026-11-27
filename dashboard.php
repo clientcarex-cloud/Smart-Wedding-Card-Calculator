@@ -34,6 +34,7 @@ $boot = [
     'me'     => ['id' => $uid, 'name' => $user['name']],
     'csrf'   => csrf_token(),
     'events' => $events,
+    'categories' => categories_for($w),
 ];
 
 page_head($w['name'] . ' · ' . APP_NAME, 'app-page');
@@ -74,12 +75,14 @@ page_head($w['name'] . ' · ' . APP_NAME, 'app-page');
       <input type="search" id="search" placeholder="Search groups" autocomplete="off">
     </label>
     <select id="sort" class="sort" aria-label="Sort">
+      <option value="cat">📂 Category</option>
       <option value="new">🆕 Newest</option>
       <option value="az">🔤 A–Z</option>
       <option value="big">👥 Biggest</option>
     </select>
   </section>
 
+  <div class="filters cat-filters" id="catFilters"></div>
   <div class="filters" id="filters"></div>
 
   <div class="list-head">
@@ -155,6 +158,10 @@ page_head($w['name'] . ' · ' . APP_NAME, 'app-page');
         <button type="button" data-step="1" aria-label="More">+</button>
       </div>
     </div>
+    <div class="row cat-row">
+      <div class="row-name"><span>📂</span>Category</div>
+      <select id="f_cat" class="cat-sel" aria-label="Category"></select>
+    </div>
     <div id="evRows"></div>
     <div class="form-msg" id="gMsg" role="status"></div>
     <div class="sheet-btns" id="gBtns">
@@ -177,6 +184,7 @@ page_head($w['name'] . ' · ' . APP_NAME, 'app-page');
     <div class="ld-sub" id="ldSub"></div>
     <div class="field ld-name"><span class="field-icon">🏷️</span><span id="ldName"></span></div>
     <div class="row" id="ldMembersRow"><div class="row-name"><span>👥</span>Members</div><b class="ld-val" id="ldMembers"></b></div>
+    <div class="row" id="ldCatRow"><div class="row-name"><span>📂</span>Category</div><b class="ld-val" id="ldCat"></b></div>
     <div id="ldRows"></div>
     <p class="muted small center-text">Watching live · updates as they type</p>
   </div>
@@ -199,6 +207,8 @@ page_head($w['name'] . ' · ' . APP_NAME, 'app-page');
     </div>
     <div class="sub-lbl">When only Name, Members given — invite everyone to:</div>
     <div class="defaults" id="bulkDefaults"></div>
+    <div class="sub-lbl">Put these groups in category:</div>
+    <select id="bulkCat" class="cat-sel wide" aria-label="Category for pasted groups"></select>
     <div class="sub-lbl">If a name already exists:</div>
     <div class="seg" id="bulkExisting">
       <label><input type="radio" name="existing" value="update" checked><span>Update it</span></label>
@@ -215,6 +225,10 @@ page_head($w['name'] . ' · ' . APP_NAME, 'app-page');
     <div class="sheet-head">
       <h2 id="beTitle">Change functions</h2>
       <button type="button" class="icon-btn xs" data-close aria-label="Close">✖️</button>
+    </div>
+    <div class="row cat-row">
+      <div class="row-name"><span>📂</span>Category</div>
+      <select id="beCat" class="cat-sel" aria-label="Category"></select>
     </div>
     <div id="beRows"></div>
     <div class="form-msg" id="beMsg" role="status"></div>
@@ -273,6 +287,25 @@ page_head($w['name'] . ' · ' . APP_NAME, 'app-page');
   </form>
 </div>
 
+<!-- ============ Categories (drag ⠿ to reorder) ============ -->
+<div class="sheet-backdrop" data-sheet="categories" hidden>
+  <form class="sheet" id="catForm" novalidate>
+    <div class="sheet-head">
+      <h2>📂 Categories</h2>
+      <button type="button" class="icon-btn xs" data-close aria-label="Close">✖️</button>
+    </div>
+    <p class="muted small">Drag <b>⠿</b> to change the order. Deleting a category keeps its groups (they move to “No category”).</p>
+    <div class="fn-list" id="catList"></div>
+    <div class="sub-lbl">Add a new category</div>
+    <div class="fn-add">
+      <input type="text" id="catEmoji" class="fn-emoji" value="📂" maxlength="8" aria-label="Icon (emoji)" autocomplete="off">
+      <input type="text" id="catLabel" class="fn-label" placeholder="e.g. Office, Neighbours" maxlength="30" autocomplete="off" enterkeyhint="done">
+      <button class="btn btn-primary" type="submit">➕ Add</button>
+    </div>
+    <div class="form-msg" id="catMsg" role="status"></div>
+  </form>
+</div>
+
 <!-- ============ Print: choose a design ============ -->
 <div class="sheet-backdrop" data-sheet="print" hidden>
   <div class="sheet">
@@ -315,6 +348,7 @@ page_head($w['name'] . ' · ' . APP_NAME, 'app-page');
       <a class="menu-btn print-only" href="export.php?w=<?= $wid ?>">📄<span>Export CSV</span></a>
       <button class="menu-btn print-only" data-open="print">🖨️<span>Print</span></button>
       <button class="menu-btn host-only" data-open="functions">🎉<span>Functions</span></button>
+      <button class="menu-btn host-only" data-open="categories">📂<span>Categories</span></button>
       <button class="menu-btn owner-only" id="renameBtn">✏️<span>Rename list</span></button>
       <button class="menu-btn not-owner" id="leaveBtn">🚪<span>Leave list</span></button>
     </div>
@@ -329,6 +363,6 @@ page_head($w['name'] . ' · ' . APP_NAME, 'app-page');
 
 <script>window.BOOT = <?= json_encode($boot, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="assets/dashboard.js?v=6"></script>
+<script src="assets/dashboard.js?v=8"></script>
 </body>
 </html>

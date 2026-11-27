@@ -29,6 +29,8 @@ $w   = wedding_for($wid, $uid);
 if (!$w) fail('You are not a member of this list.', 403);
 
 $EV = events_for($w);       // built-in + this list's custom functions
+$CATS = categories_for($w); // this list's categories, in order
+$CATKEYS = array_column($CATS, 'k');
 
 const LIVE_TIMEOUT = 45;   // live ends if the host disappears this long
 const ONLINE_WINDOW = 12;  // seconds a member counts as "watching"
@@ -78,7 +80,8 @@ if ($a === 'sync') {
     $groups = [];
     foreach ($st as $g) {
         $row = ['id' => (int)$g['id'], 'name' => $g['name'], 'members' => (int)$g['members'],
-                'u' => $g['updated_at'], 'by' => (string)$g['by_name']];
+                'u' => $g['updated_at'], 'by' => (string)$g['by_name'],
+                'cat' => in_array($g['category'], $CATKEYS, true) ? $g['category'] : '', 'pos' => (int)$g['sort_order']];
         $groups[] = $row + group_events($g, $EV);
     }
 
@@ -105,6 +108,7 @@ if ($a === 'sync') {
             'invite' => $w['can_edit'] ? base_url() . '/join.php?code=' . $w['invite_code'] : null,
         ],
         'events'  => events_public($EV),
+        'categories' => $CATS,
         'groups'  => $groups,
         'members' => $members,
     ]);
@@ -131,7 +135,7 @@ function end_live_of(int $wid, int $target): void
 }
 
 /** Turn incoming group data into clean DB columns (custom functions go into the `extra` JSON column). */
-function group_cols(array $g, array $events): array
+function group_cols(array $g, array $events, array $catKeys): array
 {
     $name    = trim((string)($g['name'] ?? ''));
     $members = max(0, min(100000, (int)($g['members'] ?? 0)));
@@ -147,17 +151,23 @@ function group_cols(array $g, array $events): array
         $cols["{$k}_count"] = $n;
     }
     $cols['extra'] = $extra ? json_encode($extra) : null;
+    $cat = (string)($g['cat'] ?? '');
+    $cols['category'] = in_array($cat, $catKeys, true) ? $cat : null;
     return $cols;
 }
 
 /** A stored group as form input (name, members, k_on, k_count …). */
 function group_input(array $g, array $events): array
 {
-    return ['name' => $g['name'], 'members' => (int)$g['members']] + group_events($g, $events);
+    return ['name' => $g['name'], 'members' => (int)$g['members'], 'cat' => (string)$g['category']] + group_events($g, $events);
 }
 
 function insert_group(int $wid, int $uid, array $cols): void
 {
+    // new groups go to the end of the custom order
+    $st = db()->prepare('SELECT COALESCE(MAX(sort_order), 0) + 1 FROM member_groups WHERE wedding_id = ?');
+    $st->execute([$wid]);
+    $cols['sort_order'] = (int)$st->fetchColumn();
     $names = implode(', ', array_keys($cols));
     $binds = implode(', ', array_map(fn($c) => ":$c", array_keys($cols)));
     db()->prepare("INSERT INTO member_groups (user_id, wedding_id, updated_by, $names) VALUES (:uid, :wid, :ub, $binds)")
@@ -187,7 +197,7 @@ $pdo = db();
 switch ($a) {
     case 'save': {
         $requireEdit();
-        $cols = group_cols($in, $EV);
+        $cols = group_cols($in, $EV, $CATKEYS);
         $id = (int)($in['id'] ?? 0);
         if ($id > 0) {
             if (!update_group($wid, $uid, $id, $cols)) fail('This group no longer exists.');
@@ -217,7 +227,8 @@ switch ($a) {
         $requireEdit();
         $ids = array_values(array_filter(array_map('intval', (array)($in['ids'] ?? []))));
         $changes = array_filter(array_intersect_key((array)($in['changes'] ?? []), $EV), fn($m) => $m === 'all' || $m === 'none');
-        if (!$ids || !$changes) fail('Nothing to change.');
+        $setCat = array_key_exists('category', $in) && $in['category'] !== null;   // '' = no category
+        if (!$ids || (!$changes && !$setCat)) fail('Nothing to change.');
         $pdo->beginTransaction();
         $get = $pdo->prepare('SELECT * FROM member_groups WHERE id = ? AND wedding_id = ? FOR UPDATE');
         $n = 0;
@@ -229,7 +240,8 @@ switch ($a) {
                 $d["{$k}_on"]    = $mode === 'all' ? 1 : 0;
                 $d["{$k}_count"] = $mode === 'all' ? $d['members'] : 0;
             }
-            $n += update_group($wid, $uid, $id, group_cols($d, $EV));
+            if ($setCat) $d['cat'] = (string)$in['category'];
+            $n += update_group($wid, $uid, $id, group_cols($d, $EV, $CATKEYS));
         }
         touch_wedding($wid, "$me updated $n groups");
         $pdo->commit();
@@ -243,6 +255,7 @@ switch ($a) {
         if (count($lines) > 3000) fail('Please import at most 3000 lines at a time.');
         $defaults   = array_intersect_key((array)($in['defaults'] ?? []), $EV);
         $onExisting = ($in['existing'] ?? 'update') === 'skip' ? 'skip' : 'update';
+        $importCat  = (string)($in['category'] ?? '');
 
         $existing = [];
         $st = $pdo->prepare('SELECT id, name FROM member_groups WHERE wedding_id = ?');
@@ -265,7 +278,7 @@ switch ($a) {
                 || ($membersRaw !== '' && !preg_match('/^\d+$/', $membersRaw))) { $skipped++; continue; }
 
             $members = max(1, min(100000, (int)($membersRaw ?: 1)));
-            $d = ['name' => $name, 'members' => $members];
+            $d = ['name' => $name, 'members' => $members, 'cat' => $importCat];
             $i = 2;
             foreach (array_keys($EV) as $k) {
                 if (count($f) > 2) {
@@ -278,7 +291,7 @@ switch ($a) {
                 $d["{$k}_count"] = $count;
                 $i++;
             }
-            $cols = group_cols($d, $EV);
+            $cols = group_cols($d, $EV, $CATKEYS);
 
             $key = mb_strtolower($name);
             if (isset($existing[$key])) {
@@ -305,7 +318,8 @@ switch ($a) {
             $g = $in['draft'];
             $m = max(1, min(100000, (int)($g['members'] ?? 1)));
             $d = ['id' => max(0, (int)($g['id'] ?? 0)), 'name' => mb_substr(trim((string)($g['name'] ?? '')), 0, 80),
-                  'members' => $m, 'pos' => mb_substr((string)($g['pos'] ?? ''), 0, 20)];
+                  'members' => $m, 'pos' => mb_substr((string)($g['pos'] ?? ''), 0, 20),
+                  'cat' => in_array($g['cat'] ?? '', $CATKEYS, true) ? $g['cat'] : ''];
             foreach (array_keys($EV) as $k) {
                 $on = !empty($g["{$k}_on"]);
                 $d["{$k}_on"] = $on ? 1 : 0;
@@ -435,6 +449,71 @@ switch ($a) {
         touch_wedding($wid, "$me deleted function “{$label}”");
         $pdo->commit();
         out(['ok' => true, 'msg' => "“{$label}” deleted"]);
+    }
+
+    /* Drag & drop: new order (and category) for the groups, top to bottom: items = [[id, catKey], …] */
+    case 'reorder': {
+        $requireEdit();
+        $items = array_slice((array)($in['items'] ?? []), 0, 5000);
+        if (!$items) fail('Nothing to reorder.');
+        $pdo->beginTransaction();
+        $st = $pdo->prepare('UPDATE member_groups SET sort_order = ?, category = ?, updated_at = updated_at WHERE id = ? AND wedding_id = ?');
+        foreach (array_values($items) as $i => $it) {
+            $cat = (string)($it[1] ?? '');
+            $st->execute([$i + 1, in_array($cat, $CATKEYS, true) ? $cat : null, (int)($it[0] ?? 0), $wid]);
+        }
+        touch_wedding($wid, "$me changed the order");
+        $pdo->commit();
+        out(['ok' => true, 'msg' => 'Order saved']);
+    }
+
+    /* Categories: add / rename / delete / reorder */
+    case 'cat_add':
+    case 'cat_edit':
+    case 'cat_delete':
+    case 'cat_order': {
+        $requireEdit();
+        $pdo->beginTransaction();
+        $st = $pdo->prepare('SELECT * FROM weddings WHERE id = ? FOR UPDATE');
+        $st->execute([$wid]);
+        $list = categories_for($st->fetch());
+        $key = (string)($in['key'] ?? '');
+        $i = array_search($key, array_column($list, 'k'), true);
+        $bail = function (string $m) use ($pdo) { $pdo->rollBack(); fail($m); };
+
+        if ($a === 'cat_add' || $a === 'cat_edit') {
+            $label = trim(preg_replace('/\s+/u', ' ', (string)($in['label'] ?? '')));
+            $emoji = trim((string)($in['emoji'] ?? '')) ?: '📂';
+            if ($label === '' || mb_strlen($label) > 30) $bail('Category name must be 1–30 characters.');
+            if (mb_strlen($emoji) > 8 || preg_match('/[<>"\'&\s]/u', $emoji)) $bail('Please use one emoji as the icon.');
+            foreach ($list as $c) if ($c['k'] !== $key && mb_strtolower($c['l']) === mb_strtolower($label)) $bail("“{$label}” already exists.");
+            if ($a === 'cat_add') {
+                if (count($list) >= MAX_CATEGORIES) $bail('You can have up to ' . MAX_CATEGORIES . ' categories.');
+                $list[] = ['k' => 'g' . bin2hex(random_bytes(4)), 'l' => $label, 'e' => $emoji];
+                $msg = "$me added category “{$label}”"; $reply = "$emoji $label added";
+            } else {
+                if ($i === false) $bail('Category not found.');
+                $list[$i]['l'] = $label; $list[$i]['e'] = $emoji;
+                $msg = "$me renamed a category to “{$label}”"; $reply = 'Category updated';
+            }
+        } elseif ($a === 'cat_delete') {
+            if ($i === false) $bail('Category not found.');
+            $label = $list[$i]['l'];
+            array_splice($list, $i, 1);
+            // its groups stay, just without a category
+            $pdo->prepare('UPDATE member_groups SET category = NULL, updated_at = updated_at WHERE wedding_id = ? AND category = ?')->execute([$wid, $key]);
+            $msg = "$me deleted category “{$label}”"; $reply = "“{$label}” deleted — its groups are kept";
+        } else {
+            $byKey = array_column($list, null, 'k');
+            $new = [];
+            foreach ((array)($in['keys'] ?? []) as $k) if (isset($byKey[$k])) { $new[] = $byKey[$k]; unset($byKey[$k]); }
+            $list = array_merge($new, array_values($byKey));
+            $msg = "$me reordered categories"; $reply = 'Order saved';
+        }
+        $pdo->prepare('UPDATE weddings SET categories = ? WHERE id = ?')->execute([json_encode($list, JSON_UNESCAPED_UNICODE), $wid]);
+        touch_wedding($wid, $msg);
+        $pdo->commit();
+        out(['ok' => true, 'msg' => $reply]);
     }
 
     case 'reset_invite': {

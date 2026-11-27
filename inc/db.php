@@ -137,6 +137,7 @@ function schema_sql(): array
           last_action VARCHAR(255) NOT NULL DEFAULT '',
           live_draft TEXT NULL,
           custom_events TEXT NULL,
+          categories TEXT NULL,
           created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
           UNIQUE KEY uq_invite (invite_code),
           KEY idx_owner (owner_id),
@@ -164,6 +165,8 @@ function schema_sql(): array
           updated_by INT UNSIGNED NULL,
           name VARCHAR(80) NOT NULL,
           members INT UNSIGNED NOT NULL DEFAULT 0,
+          category VARCHAR(16) NULL,
+          sort_order INT NOT NULL DEFAULT 0,
 $ev          extra TEXT NULL,
           created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
           updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -187,7 +190,16 @@ function ensure_schema(PDO $pdo): void
 function migrate_schema(PDO $pdo): void
 {
     $cols = $pdo->query("SELECT CONCAT(TABLE_NAME, '.', COLUMN_NAME) FROM information_schema.COLUMNS
-        WHERE TABLE_SCHEMA = DATABASE() AND COLUMN_NAME IN ('perm_print', 'perm_live', 'live_draft', 'custom_events', 'extra')")->fetchAll(PDO::FETCH_COLUMN);
+        WHERE TABLE_SCHEMA = DATABASE() AND COLUMN_NAME IN ('perm_print', 'perm_live', 'live_draft', 'custom_events', 'extra', 'categories', 'category', 'sort_order')")->fetchAll(PDO::FETCH_COLUMN);
+    if (!in_array('weddings.categories', $cols, true)) {
+        $pdo->exec('ALTER TABLE weddings ADD COLUMN categories TEXT NULL AFTER custom_events');
+    }
+    if (!in_array('member_groups.category', $cols, true)) {
+        $pdo->exec('ALTER TABLE member_groups ADD COLUMN category VARCHAR(16) NULL AFTER members');
+    }
+    if (!in_array('member_groups.sort_order', $cols, true)) {
+        $pdo->exec('ALTER TABLE member_groups ADD COLUMN sort_order INT NOT NULL DEFAULT 0 AFTER category');
+    }
     if (!in_array('weddings.custom_events', $cols, true)) {
         $pdo->exec('ALTER TABLE weddings ADD COLUMN custom_events TEXT NULL AFTER live_draft');
     }

@@ -5,6 +5,10 @@
   let EV = B.events;                         // [{key,label,emoji,cls,custom}] — built-in + this list's own
   // A function counts a card only when at least 1 guest is invited (0 = no card needed)
   const inv = (g, k) => !!g[k + '_on'] && g[k + '_count'] > 0;
+  let CATS = B.categories || [];             // [{k,l,e}] in the list's order
+  const catOf = g => (g.cat && CATS.some(c => c.k === g.cat) ? g.cat : '');
+  const catIdx = k => { const i = CATS.findIndex(c => c.k === k); return i < 0 ? 1e6 : i; };
+  const catLabel = k => { const c = CATS.find(x => x.k === k); return c ? `${c.e} ${c.l}` : '📭 No category'; };
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -17,7 +21,8 @@
   /* ---------------- State ---------------- */
   const S = { v: 0, loaded: false, wedding: null, groups: [], members: [], live: null, watching: 0, action: '' };
   let prevU = new Map();
-  let filter = 'all', sortBy = store.get('swcc-sort') || 'new', query = '', limit = 200;
+  let filter = 'all', catF = 'all', sortBy = store.get('swcc-sort') || 'cat', query = '', limit = 200;
+  let dragging = false;
   let view = store.get('swcc-view2') || 'list';
   let selectMode = false;
   const sel = new Set();
@@ -97,6 +102,11 @@
       if (filter !== 'all' && !EV.some(e => e.key === fk)) filter = 'all';
       buildEvUI();
     }
+    if (d.categories && JSON.stringify(d.categories) !== JSON.stringify(CATS)) {
+      CATS = d.categories;
+      if (catF !== 'all' && catF !== '_none' && !CATS.some(c => c.k === catF)) catF = 'all';
+      buildCatUI();
+    }
     const changed = new Set();
     if (!first) d.groups.forEach(g => { if (prevU.get(g.id) !== g.u) changed.add(g.id); });
     prevU = new Map(d.groups.map(g => [g.id, g.u]));
@@ -115,7 +125,8 @@
     document.title = S.wedding.name + ' · Wedding Cards';
     if (!canEdit() && selectMode) setSelectMode(false);
 
-    renderStats(); renderFilters(); renderList(changed); renderMembers(); renderLive();
+    renderStats(); renderCatFilters(); renderFilters(); renderList(changed); renderMembers(); renderLive();
+    if (!$('[data-sheet="categories"]').hidden) renderCatList();
     if (!$('[data-sheet="invite"]').hidden) renderInvite();
   }
 
@@ -196,12 +207,14 @@
   function visibleGroups() {
     let arr = S.groups;
     if (query) arr = arr.filter(g => g.name.toLowerCase().includes(query));
+    if (catF !== 'all') arr = arr.filter(g => catOf(g) === (catF === '_none' ? '' : catF));
     if (filter !== 'all') {
       const not = filter.startsWith('no_'), k = not ? filter.slice(3) : filter;
       arr = arr.filter(g => not ? !inv(g, k) : inv(g, k));
     }
     arr = arr.slice();
-    if (sortBy === 'az') arr.sort((a, b) => a.name.localeCompare(b.name));
+    if (sortBy === 'cat') arr.sort((a, b) => catIdx(catOf(a)) - catIdx(catOf(b)) || a.pos - b.pos || a.id - b.id);
+    else if (sortBy === 'az') arr.sort((a, b) => a.name.localeCompare(b.name));
     else if (sortBy === 'big') arr.sort((a, b) => b.members - a.members || a.name.localeCompare(b.name));
     else arr.sort((a, b) => b.id - a.id);
     return arr;
@@ -209,18 +222,23 @@
 
   /* ---------------- List (fast for 500+) ---------------- */
 
-  function rowHtml(g, flash) {
+  function rowHtml(g, flash, drag) {
     const badges = EV.map(e => g[e.key + '_on']
       ? `<span class="b ${e.cls}" title="${esc(e.label)}: Yes (${g[e.key + '_count']})">${g[e.key + '_count']}</span>`
       : `<span class="b off" title="${esc(e.label)}: No">–</span>`).join('');
     return `<div class="grow${sel.has(g.id) ? ' sel' : ''}${flash ? ' flash' : ''}" data-id="${g.id}">
-      <span class="ck"></span>
+      ${drag ? '<span class="drag" data-drag title="Drag to move" aria-label="Drag to move">⠿</span>' : ''}<span class="ck"></span>
       <div class="g-main"><b>${esc(g.name)}</b><small>👥 ${g.members}</small></div>
       <div class="g-ev">${badges}</div>
     </div>`;
   }
 
+  /** Drag & drop needs the whole list in category order (no search / filter / select). */
+  const dragOK = () => sortBy === 'cat' && canEdit() && filter === 'all' && catF === 'all' && !query && !selectMode;
+
+  let pendingRender = false;
   function renderList(changed) {
+    if (dragging) { pendingRender = true; return; }   // a live update waits until the drop
     const arr = visibleGroups();
     const total = S.groups.length;
     $('#empty').hidden = total > 0;
@@ -233,11 +251,25 @@
     $('#viewToggle span').textContent = tableOn ? 'List view' : 'Table view';
 
     if (tableOn) { renderTable(arr); $('#more').hidden = true; return; }
-    const shown = arr.slice(0, limit);
-    $('#list').innerHTML = shown.map(g => rowHtml(g, changed && changed.has(g.id))).join('')
+    const drag = dragOK();
+    const shown = drag ? arr : arr.slice(0, limit);
+    const flash = g => changed && changed.has(g.id);
+    let html;
+    if (sortBy === 'cat' && total) {
+      // one section per category (in the list's order), groups without a category last
+      html = CATS.map(c => c.k).concat(['']).map(k => {
+        const items = shown.filter(g => catOf(g) === k);
+        if (!items.length && (!drag || k === '')) return '';
+        const mem = items.reduce((t, g) => t + g.members, 0);
+        return `<div class="cat-head" data-cat="${k}"><b>${esc(catLabel(k))}</b><small>${items.length} group${items.length === 1 ? '' : 's'} · 👥 ${mem}</small></div>`
+          + (items.length ? items.map(g => rowHtml(g, flash(g), drag)).join('') : '<div class="cat-empty">Drag groups here</div>');
+      }).join('');
+    } else html = shown.map(g => rowHtml(g, flash(g), false)).join('');
+    $('#list').innerHTML = html
       + (total && !arr.length ? '<p class="no-results">No groups found</p>' : '')
       + (arr.length ? totalRowsHtml(arr) : '');
-    $('#more').hidden = arr.length <= limit;
+    $('#list').classList.toggle('can-drag', drag);
+    $('#more').hidden = shown.length >= arr.length;
     $('#more').textContent = `Show more (${arr.length - limit} left)`;
   }
   $('#more').addEventListener('click', () => { limit += 300; renderList(); });
@@ -259,15 +291,23 @@
 
   /** mode 'table' = minimal Excel-like (numbers only, serial no.) used for the table-only print. */
   function renderTable(arr, mode) {
-    const s = stats(arr), x = mode === 'table';
+    const s = stats(arr), x = mode === 'table', grouped = sortBy === 'cat', colCat = !grouped && CATS.length > 0;
+    const ncol = 2 + EV.length + (x ? 1 : 0) + (colCat ? 1 : 0);
+    let lastCat = null;
+    const sect = g => {
+      if (!grouped || catOf(g) === lastCat) return '';
+      lastCat = catOf(g);
+      const items = arr.filter(y => catOf(y) === lastCat);
+      return `<tr class="cat-tr"><td colspan="${ncol}">${esc(catLabel(lastCat))} <small>· ${items.length} group${items.length === 1 ? '' : 's'} · ${items.reduce((t, y) => t + y.members, 0)} members</small></td></tr>`;
+    };
     const cell = (g, k) => x ? (g[k + '_on'] ? `<td class="num">${g[k + '_count']}</td>` : '<td class="num no">–</td>')
       : g[k + '_on'] ? `<td class="yes">Yes (${g[k + '_count']})</td>` : '<td class="no">No</td>';
-    $('#tableView').innerHTML = `<table class="gtable${x ? ' xls' : ''}"><thead><tr>${x ? '<th class="num">#</th>' : ''}<th>Member Group Name</th><th${x ? ' class="num"' : ''}>Members</th>${EV.map(e => `<th${x ? ' class="num"' : ''}>${x ? '' : e.emoji + ' '}${esc(e.label)}</th>`).join('')}</tr></thead>
-      <tbody>${arr.map((g, i) => `<tr data-id="${g.id}">${x ? `<td class="num">${i + 1}</td>` : ''}<td><b>${esc(g.name)}</b></td><td${x ? ' class="num"' : ''}>${g.members}</td>${EV.map(e => cell(g, e.key)).join('')}</tr>`).join('')}</tbody>
+    $('#tableView').innerHTML = `<table class="gtable${x ? ' xls' : ''}"><thead><tr>${x ? '<th class="num">#</th>' : ''}${colCat ? '<th>Category</th>' : ''}<th>Member Group Name</th><th${x ? ' class="num"' : ''}>Members</th>${EV.map(e => `<th${x ? ' class="num"' : ''}>${x ? '' : e.emoji + ' '}${esc(e.label)}</th>`).join('')}</tr></thead>
+      <tbody>${arr.map((g, i) => `${sect(g)}<tr data-id="${g.id}">${x ? `<td class="num">${i + 1}</td>` : ''}${colCat ? `<td>${esc(catOf(g) ? catLabel(catOf(g)) : '–')}</td>` : ''}<td><b>${esc(g.name)}</b></td><td${x ? ' class="num"' : ''}>${g.members}</td>${EV.map(e => cell(g, e.key)).join('')}</tr>`).join('')}</tbody>
       <tfoot>${x
-        ? `<tr><td></td><td>Total guests</td><td class="num">${s.members}</td>${EV.map(e => `<td class="num">${s[e.key].guests}</td>`).join('')}</tr>
-           <tr><td></td><td>Total cards (${s.cards} groups)</td><td></td>${EV.map(e => `<td class="num">${s[e.key].cards}</td>`).join('')}</tr>`
-        : `<tr><td>💳 ${s.cards} Cards</td><td>${s.members}</td>${EV.map(e => `<td>${s[e.key].cards} cards<br><small>${s[e.key].guests} guests</small></td>`).join('')}</tr>`}</tfoot></table>`;
+        ? `<tr><td></td>${colCat ? '<td></td>' : ''}<td>Total guests</td><td class="num">${s.members}</td>${EV.map(e => `<td class="num">${s[e.key].guests}</td>`).join('')}</tr>
+           <tr><td></td>${colCat ? '<td></td>' : ''}<td>Total cards (${s.cards} groups)</td><td></td>${EV.map(e => `<td class="num">${s[e.key].cards}</td>`).join('')}</tr>`
+        : `<tr>${colCat ? '<td></td>' : ''}<td>💳 ${s.cards} Cards</td><td>${s.members}</td>${EV.map(e => `<td>${s[e.key].cards} cards<br><small>${s[e.key].guests} guests</small></td>`).join('')}</tr>`}</tfoot></table>`;
   }
 
   $('#viewToggle').addEventListener('click', () => {
@@ -279,6 +319,7 @@
   function groupById(id) { return S.groups.find(g => g.id === id); }
 
   function onRowTap(e) {
+    if (e.target.closest('[data-drag]')) return;
     const row = e.target.closest('[data-id]');
     if (!row) return;
     const id = +row.dataset.id;
@@ -318,7 +359,8 @@
     if (name === 'invite') renderInvite();
     if (name === 'members') renderMembers();
     if (name === 'bulkEdit') prepareBulkEdit();
-    if (name === 'bulk') updateBulkCount();
+    if (name === 'bulk') { updateBulkCount(); if (catF !== 'all') $('#bulkCat').value = catF === '_none' ? '' : catF; }
+    if (name === 'categories') renderCatList();
     pushDraft(true);
   }
   function closeSheet(name) {
@@ -382,7 +424,7 @@
   }
 
   function formData() {
-    const d = { id: curId(), name: fName.value.trim(), members: members() };
+    const d = { id: curId(), name: fName.value.trim(), members: members(), cat: $('#f_cat').value };
     EV.forEach(e => { d[e.key + '_on'] = evState[e.key].on ? 1 : 0; d[e.key + '_count'] = evState[e.key].count; });
     return d;
   }
@@ -392,6 +434,9 @@
     $('#f_id').value = g ? g.id : 0;
     fName.value = g ? g.name : '';
     fMembers.value = lastMembers = g ? g.members : 1;
+    // new group: the category being viewed, else the one used last
+    const lastCat = store.get('swcc-cat') || '';
+    $('#f_cat').value = g ? catOf(g) : catF !== 'all' && catF !== '_none' ? catF : CATS.some(c => c.k === lastCat) ? lastCat : '';
     const pat = lastPattern();
     EV.forEach(e => {
       if (g) setEv(e.key, g[e.key + '_on'], g[e.key + '_count']);
@@ -494,6 +539,7 @@
     // keep local copy fresh so moving back shows the new values right away
     if (data.id) { const g = groupById(data.id); if (g) Object.assign(g, data); }
     const pat = {}; EV.forEach(e => (pat[e.key] = !!data[e.key + '_on'])); store.set('swcc-pattern', JSON.stringify(pat));
+    store.set('swcc-cat', data.cat);
     snapshot = JSON.stringify(formData());
     gMsg('✅ ' + d.msg, 'ok');
     return true;
@@ -609,6 +655,8 @@
     $('#ldName').textContent = d.name;
     mark($('.ld-name'), ldPrev && ldPrev.name !== d.name);
     $('#ldMembers').textContent = d.members;
+    $('#ldCat').textContent = catLabel(d.cat || '');
+    mark($('#ldCatRow'), ldPrev && ldPrev.cat !== d.cat);
     mark($('#ldMembersRow'), ldPrev && ldPrev.members !== d.members);
     EV.forEach(e => {
       const row = $(`[data-ld="${e.key}"]`), on = !!d[e.key + '_on'];
@@ -651,7 +699,7 @@
     $$('#bulkDefaults input').forEach(i => (defaults[i.value] = i.checked));
     const existing = $('#bulkExisting input:checked').value;
     $('#bulkSave').disabled = true;
-    const d = await api('import', { text: bulkText.value, defaults, existing });
+    const d = await api('import', { text: bulkText.value, defaults, existing, category: $('#bulkCat').value });
     $('#bulkSave').disabled = false;
     if (!d.ok) { msg.textContent = d.msg; msg.className = 'form-msg err'; return; }
     bulkText.value = ''; updateBulkCount(); msg.textContent = '';
@@ -673,6 +721,7 @@
   function prepareBulkEdit() {
     $('#beTitle').textContent = `Change ${sel.size} group${sel.size === 1 ? '' : 's'}`;
     $$('#beRows input[value=""]').forEach(i => (i.checked = true));
+    $('#beCat').value = '__keep';
     $('#beMsg').textContent = '';
   }
   $('#bulkEditForm').addEventListener('submit', async e => {
@@ -680,8 +729,10 @@
     if (!sel.size) { closeSheet('bulkEdit'); return toast('Select some groups first'); }
     const changes = {};
     EV.forEach(ev => { const v = $(`#beRows input[name="be_${ev.key}"]:checked`).value; if (v) changes[ev.key] = v; });
-    if (!Object.keys(changes).length) { $('#beMsg').textContent = 'Choose at least one change'; $('#beMsg').className = 'form-msg err'; return; }
-    const d = await api('bulk_update', { ids: [...sel], changes });
+    const cat = $('#beCat').value, body = { ids: [...sel], changes };
+    if (cat !== '__keep') body.category = cat;
+    if (!Object.keys(changes).length && cat === '__keep') { $('#beMsg').textContent = 'Choose at least one change'; $('#beMsg').className = 'form-msg err'; return; }
+    const d = await api('bulk_update', body);
     if (!d.ok) { $('#beMsg').textContent = d.msg; $('#beMsg').className = 'form-msg err'; return; }
     closeSheet('bulkEdit'); toast('✅ ' + d.msg); setSelectMode(false);
   });
@@ -769,6 +820,13 @@
     const s = stats();
     let text = `💌 ${S.wedding.name}\n\n💳 Total Cards: ${s.cards}\n👥 Total Members: ${s.members}\n\n`;
     EV.forEach(e => (text += `${e.emoji} ${e.label}: ${s[e.key].cards} cards · ${s[e.key].guests} guests\n`));
+    if (CATS.length) {
+      text += '\n';
+      CATS.map(c => c.k).concat(['']).forEach(k => {
+        const gs = S.groups.filter(g => catOf(g) === k);
+        if (gs.length) text += `${catLabel(k)}: ${gs.length} cards · ${gs.reduce((t, g) => t + g.members, 0)} members\n`;
+      });
+    }
     if (navigator.share) { try { await navigator.share({ title: 'Wedding Cards Summary', text }); return; } catch (e) { if (e.name === 'AbortError') return; } }
     try { await navigator.clipboard.writeText(text); toast('📋 Summary copied'); } catch (e) { alert(text); }
   });
@@ -820,6 +878,144 @@
     if (S.loaded) { renderStats(); renderFilters(); renderList(); renderLiveDraft(); }
   }
 
+  /* ---------------- Categories ---------------- */
+  function catOptions(sel, extra) {
+    const keep = sel.value;
+    sel.innerHTML = (extra || '') + CATS.map(c => `<option value="${c.k}">${esc(c.e)} ${esc(c.l)}</option>`).join('') + '<option value="">📭 No category</option>';
+    if ([...sel.options].some(o => o.value === keep)) sel.value = keep;
+  }
+  function renderCatFilters() {
+    const el = $('#catFilters');
+    const none = S.groups.filter(g => !catOf(g)).length;
+    el.hidden = !CATS.length;
+    el.innerHTML = [`<button class="chip ${catF === 'all' ? 'active' : ''}" data-c="all">📂 All</button>`]
+      .concat(CATS.map(c => `<button class="chip ${catF === c.k ? 'active' : ''}" data-c="${c.k}">${esc(c.e)} ${esc(c.l)} ${S.groups.filter(g => g.cat === c.k).length}</button>`))
+      .concat(none ? [`<button class="chip ${catF === '_none' ? 'active' : ''}" data-c="_none">📭 ${none}</button>`] : []).join('');
+  }
+  $('#catFilters').addEventListener('click', e => {
+    const b = e.target.closest('[data-c]');
+    if (!b) return;
+    catF = catF === b.dataset.c || b.dataset.c === 'all' ? 'all' : b.dataset.c;
+    limit = 200; renderCatFilters(); renderList();
+  });
+  function renderCatList() {
+    $('#catList').innerHTML = CATS.length ? CATS.map(c => `
+      <div class="fn-row cat-item" data-k="${c.k}">
+        <span class="drag" data-drag title="Drag to move" aria-label="Drag to move">⠿</span>
+        <span class="fn-ico">${esc(c.e)}</span><b>${esc(c.l)}</b>
+        <small class="muted">${S.groups.filter(g => g.cat === c.k).length}</small>
+        <button type="button" class="icon-btn xs" data-cat-edit="${c.k}" aria-label="Edit ${esc(c.l)}">✏️</button>
+        <button type="button" class="icon-btn xs" data-cat-del="${c.k}" aria-label="Delete ${esc(c.l)}">🗑️</button>
+      </div>`).join('') : '<p class="muted small">No categories yet — add one below.</p>';
+  }
+  function buildCatUI() {
+    catOptions($('#f_cat'));
+    catOptions($('#bulkCat'));
+    catOptions($('#beCat'), '<option value="__keep">Keep as is</option>');
+    if (!$('[data-sheet="categories"]').hidden) renderCatList();
+    if (S.loaded) { renderCatFilters(); renderList(); }
+  }
+  const catMsg = (t, type) => { const m = $('#catMsg'); m.textContent = t || ''; m.className = 'form-msg ' + (type || ''); };
+  $('#catForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const label = $('#catLabel').value.trim(), emoji = $('#catEmoji').value.trim() || '📂';
+    if (!label) { catMsg('Please type a category name', 'err'); $('#catLabel').focus(); return; }
+    const d = await api('cat_add', { label, emoji });
+    if (!d.ok) return catMsg(d.msg, 'err');
+    $('#catLabel').value = ''; $('#catEmoji').value = '📂';
+    catMsg('✅ ' + d.msg, 'ok');
+  });
+  $('#catList').addEventListener('click', async e => {
+    const ed = e.target.closest('[data-cat-edit]'), del = e.target.closest('[data-cat-del]');
+    if (!ed && !del) return;
+    const c = CATS.find(x => x.k === (ed ? ed.dataset.catEdit : del.dataset.catDel));
+    if (!c) return;
+    if (ed) {
+      const label = prompt('Category name', c.l);
+      if (label === null || !label.trim()) return;
+      const emoji = prompt('Icon (one emoji)', c.e);
+      if (emoji === null) return;
+      const d = await api('cat_edit', { key: c.k, label: label.trim(), emoji: emoji.trim() || c.e });
+      catMsg(d.ok ? '✅ ' + d.msg : d.msg, d.ok ? 'ok' : 'err');
+    } else {
+      if (!confirm(`Delete category “${c.l}”? Its groups are kept and move to “No category”.`)) return;
+      const d = await api('cat_delete', { key: c.k });
+      catMsg(d.ok ? '🗑️ ' + d.msg : d.msg, d.ok ? 'ok' : 'err');
+    }
+  });
+
+  /* ---------------- Drag & drop (mouse + touch): grab ⠿ and move ---------------- */
+  function sortable(container, itemSel, targetSel, onDrop) {
+    container.addEventListener('pointerdown', e => {
+      const h = e.target.closest('[data-drag]');
+      if (!h || !container.contains(h) || (e.pointerType === 'mouse' && e.button !== 0)) return;
+      const item = h.closest(itemSel);
+      if (!item) return;
+      e.preventDefault();
+      const before = [...container.children];
+      let y = e.clientY, scrollT = null;
+      dragging = true;
+      item.classList.add('dragging'); container.classList.add('drag-on');
+      const place = () => {
+        const cands = $$(targetSel, container).filter(x => x !== item);
+        const next = cands.find(c => { const r = c.getBoundingClientRect(); return y < r.top + r.height / 2; });
+        if (next) { if (item.nextElementSibling !== next) container.insertBefore(item, next); }
+        else if (cands.length) { const last = cands[cands.length - 1]; if (last.nextElementSibling !== item) last.after(item); }
+        // never above the first section header
+        const first = container.querySelector('.cat-head');
+        if (first && item.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING) first.after(item);
+      };
+      const edgeScroll = () => {
+        const v = y < 90 ? -14 : y > innerHeight - 130 ? 14 : 0;
+        if (v) { window.scrollBy(0, v); place(); }
+        scrollT = requestAnimationFrame(edgeScroll);
+      };
+      scrollT = requestAnimationFrame(edgeScroll);
+      // listen on window: moving the row in the page would drop pointer capture on the handle
+      const move = ev => { if (ev.pointerId !== e.pointerId) return; ev.preventDefault(); y = ev.clientY; place(); };
+      const up = ev => {
+        if (ev.pointerId !== e.pointerId) return;
+        cancelAnimationFrame(scrollT);
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', up);
+        window.removeEventListener('pointercancel', up);
+        item.classList.remove('dragging'); container.classList.remove('drag-on');
+        dragging = false;
+        const moved = [...container.children].some((el, i) => el !== before[i]);
+        onDrop(moved);
+      };
+      window.addEventListener('pointermove', move, { passive: false });
+      window.addEventListener('pointerup', up);
+      window.addEventListener('pointercancel', up);
+    });
+  }
+
+  // Groups: order + category come from where each row sits under the section headers
+  sortable($('#list'), '.grow[data-id]', '.grow[data-id], .cat-head, .cat-empty', async moved => {
+    if (!moved) { if (pendingRender) { pendingRender = false; renderList(); } return; }
+    let cur = '';
+    const items = [];
+    for (const el of $('#list').children) {
+      if (el.classList.contains('cat-head')) cur = el.dataset.cat;
+      else if (el.dataset.id) items.push([+el.dataset.id, cur]);
+    }
+    items.forEach(([id, cat], i) => { const g = groupById(id); if (g) { g.pos = i + 1; g.cat = cat; } });
+    pendingRender = false;
+    renderStats(); renderCatFilters(); renderList();
+    const d = await api('reorder', { items });
+    if (!d.ok) toast(d.msg || 'Could not save the order');
+  });
+
+  // Categories: drag in the Categories popup
+  sortable($('#catList'), '.cat-item', '.cat-item', async moved => {
+    if (!moved) return;
+    const keys = $$('#catList .cat-item').map(el => el.dataset.k);
+    CATS = keys.map(k => CATS.find(c => c.k === k));
+    buildCatUI();
+    const d = await api('cat_order', { keys });
+    catMsg(d.ok ? '✅ ' + d.msg : d.msg, d.ok ? 'ok' : 'err');
+  });
+
   /* ---------------- Print: 🎨 default or 📊 table only (Excel-like) ---------------- */
   let printMode = 'default';
   function printTitle() {
@@ -845,5 +1041,6 @@
 
   /* ---------------- Start ---------------- */
   buildEvUI();
+  buildCatUI();
   sync();
 })();

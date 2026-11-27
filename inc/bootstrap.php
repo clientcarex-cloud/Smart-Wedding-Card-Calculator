@@ -18,6 +18,14 @@ const EVENTS = [
 
 const MAX_CUSTOM_EVENTS = 8;   // extra functions a list can add (stored per list)
 
+/** Categories every list starts with (the owner can rename, reorder, add or delete) */
+const DEFAULT_CATEGORIES = [
+    ['k' => 'mat', 'l' => 'Maternal', 'e' => '👩'],
+    ['k' => 'pat', 'l' => 'Paternal', 'e' => '👨'],
+    ['k' => 'fri', 'l' => 'Friends',  'e' => '🤝'],
+];
+const MAX_CATEGORIES = 20;
+
 const MAX_LOGIN_ATTEMPTS = 5;
 const LOCK_MINUTES       = 15;
 
@@ -133,6 +141,14 @@ function group_events(array $g, array $events): array
         $out["{$k}_count"] = $n;
     }
     return $out;
+}
+
+/** A list's categories in display order: [['k' => key, 'l' => label, 'e' => emoji], …] */
+function categories_for(array $w): array
+{
+    if (($w['categories'] ?? null) === null) return DEFAULT_CATEGORIES;
+    $c = json_decode((string)$w['categories'], true);
+    return is_array($c) ? array_values(array_filter($c, fn($x) => is_array($x) && preg_match('/^[a-z0-9]{2,16}$/', (string)($x['k'] ?? '')))) : [];
 }
 
 function wedding_by_code(string $code): ?array
