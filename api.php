@@ -80,6 +80,7 @@ if ($a === 'sync') {
     $groups = [];
     foreach ($st as $g) {
         $row = ['id' => (int)$g['id'], 'name' => $g['name'], 'members' => (int)$g['members'],
+                'cards' => max(1, (int)$g['cards']),
                 'u' => $g['updated_at'], 'by' => (string)$g['by_name'],
                 'cat' => in_array($g['category'], $CATKEYS, true) ? $g['category'] : '', 'pos' => (int)$g['sort_order']];
         $groups[] = $row + group_events($g, $EV);
@@ -142,6 +143,8 @@ function group_cols(array $g, array $events, array $catKeys): array
     if ($name === '' || mb_strlen($name) > 80) fail('Please enter a group name (max 80 characters).');
     if ($members < 1) fail('Members must be at least 1.');
     $cols = ['name' => $name, 'members' => $members];
+    // cards this group needs per function (left out = keep the stored value / default 1, e.g. CSV re-import)
+    if (isset($g['cards'])) $cols['cards'] = max(1, min(1000, (int)$g['cards']));
     $extra = [];
     foreach ($events as $k => $e) {
         $on = !empty($g["{$k}_on"]) ? 1 : 0;
@@ -159,7 +162,7 @@ function group_cols(array $g, array $events, array $catKeys): array
 /** A stored group as form input (name, members, k_on, k_count …). */
 function group_input(array $g, array $events): array
 {
-    return ['name' => $g['name'], 'members' => (int)$g['members'], 'cat' => (string)$g['category']] + group_events($g, $events);
+    return ['name' => $g['name'], 'members' => (int)$g['members'], 'cards' => max(1, (int)$g['cards']), 'cat' => (string)$g['category']] + group_events($g, $events);
 }
 
 function insert_group(int $wid, int $uid, array $cols): void
@@ -318,7 +321,7 @@ switch ($a) {
             $g = $in['draft'];
             $m = max(1, min(100000, (int)($g['members'] ?? 1)));
             $d = ['id' => max(0, (int)($g['id'] ?? 0)), 'name' => mb_substr(trim((string)($g['name'] ?? '')), 0, 80),
-                  'members' => $m, 'pos' => mb_substr((string)($g['pos'] ?? ''), 0, 20),
+                  'members' => $m, 'cards' => max(1, min(1000, (int)($g['cards'] ?? 1))), 'pos' => mb_substr((string)($g['pos'] ?? ''), 0, 20),
                   'cat' => in_array($g['cat'] ?? '', $CATKEYS, true) ? $g['cat'] : ''];
             foreach (array_keys($EV) as $k) {
                 $on = !empty($g["{$k}_on"]);

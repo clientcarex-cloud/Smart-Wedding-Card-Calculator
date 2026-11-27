@@ -3,8 +3,9 @@
   'use strict';
   const B = window.BOOT;
   let EV = B.events;                         // [{key,label,emoji,cls,custom}] — built-in + this list's own
-  // A function counts a card only when at least 1 guest is invited (0 = no card needed)
+  // A function counts the group's cards only when at least 1 guest is invited (0 = no card needed)
   const inv = (g, k) => !!g[k + '_on'] && g[k + '_count'] > 0;
+  const cardsOf = g => Math.max(1, g.cards | 0);   // cards one group needs (default 1)
   let CATS = B.categories || [];             // [{k,l,e}] in the list's order
   const catOf = g => (g.cat && CATS.some(c => c.k === g.cat) ? g.cat : '');
   const catIdx = k => { const i = CATS.findIndex(c => c.k === k); return i < 0 ? 1e6 : i; };
@@ -162,11 +163,12 @@
   /* ---------------- Stats ---------------- */
   function stats(arr) {
     arr = arr || S.groups;
-    const s = { cards: arr.length, members: 0 };
+    const s = { cards: 0, groups: arr.length, members: 0 };
     EV.forEach(e => (s[e.key] = { cards: 0, guests: 0 }));
     for (const g of arr) {
       s.members += g.members;
-      for (const e of EV) if (g[e.key + '_on']) { s[e.key].guests += g[e.key + '_count']; if (inv(g, e.key)) s[e.key].cards++; }
+      s.cards += cardsOf(g);
+      for (const e of EV) if (g[e.key + '_on']) { s[e.key].guests += g[e.key + '_count']; if (inv(g, e.key)) s[e.key].cards += cardsOf(g); }
     }
     return s;
   }
@@ -174,6 +176,7 @@
     const s = stats();
     $('#sCards').textContent = s.cards;
     $('#sMembers').textContent = s.members;
+    $('#sNote').textContent = s.cards === s.groups ? '1 member group = 1 card' : `${s.groups} member group${s.groups === 1 ? '' : 's'} · some need more cards`;
     $('#evTiles').innerHTML = EV.map(e => `
       <article class="ev-tile ${e.cls}">
         <div class="ev-head"><span>${e.emoji}</span>${esc(e.label)}</div>
@@ -228,7 +231,7 @@
       : `<span class="b off" title="${esc(e.label)}: No">–</span>`).join('');
     return `<div class="grow${sel.has(g.id) ? ' sel' : ''}${flash ? ' flash' : ''}" data-id="${g.id}">
       ${drag ? '<span class="drag" data-drag title="Drag to move" aria-label="Drag to move">⠿</span>' : ''}<span class="ck"></span>
-      <div class="g-main"><b>${esc(g.name)}</b><small>👥 ${g.members}</small></div>
+      <div class="g-main"><b>${esc(g.name)}</b><small>👥 ${g.members}${cardsOf(g) > 1 ? ` · 💌 ${cardsOf(g)}` : ''}</small></div>
       <div class="g-ev">${badges}</div>
     </div>`;
   }
@@ -284,7 +287,7 @@
       </div>
       <div class="grow gtotal gtotal-cards">
         <span class="ck"></span>
-        <div class="g-main"><b>💌 ${all ? 'Total' : 'Total (shown)'} cards</b><small>${s.cards} group${s.cards === 1 ? '' : 's'} · 0 guests = no card</small></div>
+        <div class="g-main"><b>💌 ${all ? 'Total' : 'Total (shown)'} cards</b><small>${s.cards} card${s.cards === 1 ? '' : 's'} · ${s.groups} group${s.groups === 1 ? '' : 's'} · 0 guests = no card</small></div>
         <div class="g-ev">${EV.map(e => `<span class="b tot-c" title="${esc(e.label)}: ${s[e.key].cards} cards">${s[e.key].cards}</span>`).join('')}</div>
       </div>`;
   }
@@ -292,7 +295,7 @@
   /** mode 'table' = minimal Excel-like (numbers only, serial no.) used for the table-only print. */
   function renderTable(arr, mode) {
     const s = stats(arr), x = mode === 'table', grouped = sortBy === 'cat', colCat = !grouped && CATS.length > 0;
-    const ncol = 2 + EV.length + (x ? 1 : 0) + (colCat ? 1 : 0);
+    const ncol = 3 + EV.length + (x ? 1 : 0) + (colCat ? 1 : 0);
     let lastCat = null;
     const sect = g => {
       if (!grouped || catOf(g) === lastCat) return '';
@@ -302,12 +305,12 @@
     };
     const cell = (g, k) => x ? (g[k + '_on'] ? `<td class="num">${g[k + '_count']}</td>` : '<td class="num no">–</td>')
       : g[k + '_on'] ? `<td class="yes">Yes (${g[k + '_count']})</td>` : '<td class="no">No</td>';
-    $('#tableView').innerHTML = `<table class="gtable${x ? ' xls' : ''}"><thead><tr>${x ? '<th class="num">#</th>' : ''}${colCat ? '<th>Category</th>' : ''}<th>Member Group Name</th><th${x ? ' class="num"' : ''}>Members</th>${EV.map(e => `<th${x ? ' class="num"' : ''}>${x ? '' : e.emoji + ' '}${esc(e.label)}</th>`).join('')}</tr></thead>
-      <tbody>${arr.map((g, i) => `${sect(g)}<tr data-id="${g.id}">${x ? `<td class="num">${i + 1}</td>` : ''}${colCat ? `<td>${esc(catOf(g) ? catLabel(catOf(g)) : '–')}</td>` : ''}<td><b>${esc(g.name)}</b></td><td${x ? ' class="num"' : ''}>${g.members}</td>${EV.map(e => cell(g, e.key)).join('')}</tr>`).join('')}</tbody>
+    $('#tableView').innerHTML = `<table class="gtable${x ? ' xls' : ''}"><thead><tr>${x ? '<th class="num">#</th>' : ''}${colCat ? '<th>Category</th>' : ''}<th>Member Group Name</th><th${x ? ' class="num"' : ''}>Members</th><th class="num">Cards</th>${EV.map(e => `<th${x ? ' class="num"' : ''}>${x ? '' : e.emoji + ' '}${esc(e.label)}</th>`).join('')}</tr></thead>
+      <tbody>${arr.map((g, i) => `${sect(g)}<tr data-id="${g.id}">${x ? `<td class="num">${i + 1}</td>` : ''}${colCat ? `<td>${esc(catOf(g) ? catLabel(catOf(g)) : '–')}</td>` : ''}<td><b>${esc(g.name)}</b></td><td${x ? ' class="num"' : ''}>${g.members}</td><td class="num">${cardsOf(g)}</td>${EV.map(e => cell(g, e.key)).join('')}</tr>`).join('')}</tbody>
       <tfoot>${x
-        ? `<tr><td></td>${colCat ? '<td></td>' : ''}<td>Total guests</td><td class="num">${s.members}</td>${EV.map(e => `<td class="num">${s[e.key].guests}</td>`).join('')}</tr>
-           <tr><td></td>${colCat ? '<td></td>' : ''}<td>Total cards (${s.cards} groups)</td><td></td>${EV.map(e => `<td class="num">${s[e.key].cards}</td>`).join('')}</tr>`
-        : `<tr>${colCat ? '<td></td>' : ''}<td>💳 ${s.cards} Cards</td><td>${s.members}</td>${EV.map(e => `<td>${s[e.key].cards} cards<br><small>${s[e.key].guests} guests</small></td>`).join('')}</tr>`}</tfoot></table>`;
+        ? `<tr><td></td>${colCat ? '<td></td>' : ''}<td>Total guests</td><td class="num">${s.members}</td><td></td>${EV.map(e => `<td class="num">${s[e.key].guests}</td>`).join('')}</tr>
+           <tr><td></td>${colCat ? '<td></td>' : ''}<td>Total cards (${s.groups} groups)</td><td></td><td class="num">${s.cards}</td>${EV.map(e => `<td class="num">${s[e.key].cards}</td>`).join('')}</tr>`
+        : `<tr>${colCat ? '<td></td>' : ''}<td>💳 ${s.cards} Cards</td><td>${s.members}</td><td class="num">${s.cards}</td>${EV.map(e => `<td>${s[e.key].cards} cards<br><small>${s[e.key].guests} guests</small></td>`).join('')}</tr>`}</tfoot></table>`;
   }
 
   $('#viewToggle').addEventListener('click', () => {
@@ -383,7 +386,7 @@
 
   /* ---------------- Add / Edit group (one popup, ‹ › to move between records) ---------------- */
   const gForm = $('#groupForm');
-  const fName = $('#f_name'), fMembers = $('#f_members');
+  const fName = $('#f_name'), fMembers = $('#f_members'), fCards = $('#f_cards');
   const canHover = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
   let lastMembers = 1;
   let snapshot = '';            // form state when loaded → detects unsaved changes
@@ -405,6 +408,7 @@
   }
 
   const members = () => Math.max(1, parseInt(fMembers.value, 10) || 1);
+  const cards = () => clamp(parseInt(fCards.value, 10) || 1, 1, 1000);
   const gMsg = (t, type) => { const m = $('#gMsg'); m.textContent = t || ''; m.className = 'form-msg ' + (type || ''); };
   const curId = () => +$('#f_id').value;
 
@@ -424,7 +428,7 @@
   }
 
   function formData() {
-    const d = { id: curId(), name: fName.value.trim(), members: members(), cat: $('#f_cat').value };
+    const d = { id: curId(), name: fName.value.trim(), members: members(), cards: cards(), cat: $('#f_cat').value };
     EV.forEach(e => { d[e.key + '_on'] = evState[e.key].on ? 1 : 0; d[e.key + '_count'] = evState[e.key].count; });
     return d;
   }
@@ -434,6 +438,7 @@
     $('#f_id').value = g ? g.id : 0;
     fName.value = g ? g.name : '';
     fMembers.value = lastMembers = g ? g.members : 1;
+    fCards.value = g ? cardsOf(g) : 1;
     // new group: the category being viewed, else the one used last
     const lastCat = store.get('swcc-cat') || '';
     $('#f_cat').value = g ? catOf(g) : catF !== 'all' && catF !== '_none' ? catF : CATS.some(c => c.k === lastCat) ? lastCat : '';
@@ -476,7 +481,7 @@
   $$('[data-stepper]').forEach(st => {
     const input = st.querySelector('input');
     st.querySelectorAll('[data-step]').forEach(btn => btn.addEventListener('click', () => {
-      input.value = clamp((parseInt(input.value, 10) || 0) + +btn.dataset.step, 1, 100000);
+      input.value = clamp((parseInt(input.value, 10) || 0) + +btn.dataset.step, 1, +(st.dataset.max || 100000));
       input.dispatchEvent(new Event('input', { bubbles: true }));
     }));
   });
@@ -486,6 +491,7 @@
     EV.forEach(e => { const s = evState[e.key]; if (s.on) setEv(e.key, true, s.count === lastMembers ? m : s.count); });
     lastMembers = m;
   });
+  fCards.addEventListener('change', () => (fCards.value = cards()));
 
   // Function counters
   $('#evRows').addEventListener('click', e => {
@@ -655,6 +661,8 @@
     $('#ldName').textContent = d.name;
     mark($('.ld-name'), ldPrev && ldPrev.name !== d.name);
     $('#ldMembers').textContent = d.members;
+    $('#ldCards').textContent = Math.max(1, d.cards | 0);
+    mark($('#ldCardsRow'), ldPrev && ldPrev.cards !== d.cards);
     $('#ldCat').textContent = catLabel(d.cat || '');
     mark($('#ldCatRow'), ldPrev && ldPrev.cat !== d.cat);
     mark($('#ldMembersRow'), ldPrev && ldPrev.members !== d.members);
@@ -824,7 +832,7 @@
       text += '\n';
       CATS.map(c => c.k).concat(['']).forEach(k => {
         const gs = S.groups.filter(g => catOf(g) === k);
-        if (gs.length) text += `${catLabel(k)}: ${gs.length} cards · ${gs.reduce((t, g) => t + g.members, 0)} members\n`;
+        if (gs.length) text += `${catLabel(k)}: ${gs.reduce((t, g) => t + cardsOf(g), 0)} cards · ${gs.reduce((t, g) => t + g.members, 0)} members\n`;
       });
     }
     if (navigator.share) { try { await navigator.share({ title: 'Wedding Cards Summary', text }); return; } catch (e) { if (e.name === 'AbortError') return; } }

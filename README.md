@@ -4,7 +4,7 @@ Mobile-friendly PHP app to count wedding invitation cards and guests per functio
 
 - Anyone can register with **name, mobile number and a 4–6 digit PIN**.
 - Add member groups: `Fahad Friends | 20 | Manja Yes (0) | Sanchak Yes (5) | Shadi Yes (10) | Valima Yes (20)`
-- **Each member group = 1 card.** Per function you see cards (groups invited) and guests (sum of counts).
+- **Each member group = 1 card** by default; set 💌 Cards in the group popup when one group needs more. Per function you see cards (cards of the groups invited) and guests (sum of counts).
 - **Shared lists + QR invite:** every account owns a list. Hosts show a QR code (📲 Invite);
   people scan it → login/register → they join that list automatically.
 - **Permissions:** the 👑 Owner decides, per member, who can ✏️ add / edit groups, 🖨️ print & export CSV and

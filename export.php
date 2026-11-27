@@ -37,7 +37,7 @@ foreach ($groups as $i => $g) {
     foreach (array_keys($EV) as $k) {
         $row[] = $rows[$i]["{$k}_on"] ? 'Yes (' . $rows[$i]["{$k}_count"] . ')' : 'No';
     }
-    $row[] = 1;
+    $row[] = max(1, (int)$g['cards']);
     fputcsv($out, $row, ',', '"', '');
     $tot['members'] += (int)$g['members'];
 }
@@ -45,10 +45,11 @@ foreach ($groups as $i => $g) {
 $foot = ['', 'TOTAL', $tot['members']];
 foreach (array_keys($EV) as $k) {
     // a function with 0 guests does not need a card
-    $cards  = count(array_filter($rows, fn($r) => $r["{$k}_on"] && $r["{$k}_count"] > 0));
+    $cards = 0;
+    foreach ($rows as $i => $r) if ($r["{$k}_on"] && $r["{$k}_count"] > 0) $cards += max(1, (int)$groups[$i]['cards']);
     $guests = array_sum(array_map(fn($r) => $r["{$k}_count"], $rows));
     $foot[] = "$cards cards / $guests guests";
 }
-$foot[] = count($groups);
+$foot[] = array_sum(array_map(fn($g) => max(1, (int)$g['cards']), $groups));
 fputcsv($out, $foot, ',', '"', '');
 fclose($out);

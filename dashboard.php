@@ -64,7 +64,7 @@ page_head($w['name'] . ' · ' . APP_NAME, 'app-page');
       <div class="hero-num" id="sCards">0</div>
     </div>
     <div class="hero-side"><b id="sMembers">0</b><small>👥 Members</small></div>
-    <div class="hero-note">1 member group = 1 card</div>
+    <div class="hero-note" id="sNote">1 member group = 1 card</div>
   </section>
 
   <section class="events-grid" id="evTiles"></section>
@@ -158,6 +158,14 @@ page_head($w['name'] . ' · ' . APP_NAME, 'app-page');
         <button type="button" data-step="1" aria-label="More">+</button>
       </div>
     </div>
+    <div class="row">
+      <div class="row-name"><span>💌</span>Cards</div>
+      <div class="stepper" data-stepper data-max="1000">
+        <button type="button" data-step="-1" aria-label="Fewer cards">−</button>
+        <input type="number" id="f_cards" value="1" min="1" max="1000" inputmode="numeric" aria-label="Cards for this group">
+        <button type="button" data-step="1" aria-label="More cards">+</button>
+      </div>
+    </div>
     <div class="row cat-row">
       <div class="row-name"><span>📂</span>Category</div>
       <select id="f_cat" class="cat-sel" aria-label="Category"></select>
@@ -184,6 +192,7 @@ page_head($w['name'] . ' · ' . APP_NAME, 'app-page');
     <div class="ld-sub" id="ldSub"></div>
     <div class="field ld-name"><span class="field-icon">🏷️</span><span id="ldName"></span></div>
     <div class="row" id="ldMembersRow"><div class="row-name"><span>👥</span>Members</div><b class="ld-val" id="ldMembers"></b></div>
+    <div class="row" id="ldCardsRow"><div class="row-name"><span>💌</span>Cards</div><b class="ld-val" id="ldCards"></b></div>
     <div class="row" id="ldCatRow"><div class="row-name"><span>📂</span>Category</div><b class="ld-val" id="ldCat"></b></div>
     <div id="ldRows"></div>
     <p class="muted small center-text">Watching live · updates as they type</p>
@@ -363,6 +372,6 @@ page_head($w['name'] . ' · ' . APP_NAME, 'app-page');
 
 <script>window.BOOT = <?= json_encode($boot, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="assets/dashboard.js?v=8"></script>
+<script src="assets/dashboard.js?v=9"></script>
 </body>
 </html>

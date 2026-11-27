@@ -165,6 +165,7 @@ function schema_sql(): array
           updated_by INT UNSIGNED NULL,
           name VARCHAR(80) NOT NULL,
           members INT UNSIGNED NOT NULL DEFAULT 0,
+          cards INT UNSIGNED NOT NULL DEFAULT 1,
           category VARCHAR(16) NULL,
           sort_order INT NOT NULL DEFAULT 0,
 $ev          extra TEXT NULL,
@@ -190,12 +191,16 @@ function ensure_schema(PDO $pdo): void
 function migrate_schema(PDO $pdo): void
 {
     $cols = $pdo->query("SELECT CONCAT(TABLE_NAME, '.', COLUMN_NAME) FROM information_schema.COLUMNS
-        WHERE TABLE_SCHEMA = DATABASE() AND COLUMN_NAME IN ('perm_print', 'perm_live', 'live_draft', 'custom_events', 'extra', 'categories', 'category', 'sort_order')")->fetchAll(PDO::FETCH_COLUMN);
+        WHERE TABLE_SCHEMA = DATABASE() AND COLUMN_NAME IN ('perm_print', 'perm_live', 'live_draft', 'custom_events', 'extra', 'categories', 'category', 'sort_order', 'cards')")->fetchAll(PDO::FETCH_COLUMN);
     if (!in_array('weddings.categories', $cols, true)) {
         $pdo->exec('ALTER TABLE weddings ADD COLUMN categories TEXT NULL AFTER custom_events');
     }
     if (!in_array('member_groups.category', $cols, true)) {
         $pdo->exec('ALTER TABLE member_groups ADD COLUMN category VARCHAR(16) NULL AFTER members');
+    }
+    // how many cards one group needs (existing groups keep 1 card each)
+    if (!in_array('member_groups.cards', $cols, true)) {
+        $pdo->exec('ALTER TABLE member_groups ADD COLUMN cards INT UNSIGNED NOT NULL DEFAULT 1 AFTER members');
     }
     if (!in_array('member_groups.sort_order', $cols, true)) {
         $pdo->exec('ALTER TABLE member_groups ADD COLUMN sort_order INT NOT NULL DEFAULT 0 AFTER category');
