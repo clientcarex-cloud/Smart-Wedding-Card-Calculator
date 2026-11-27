@@ -88,3 +88,114 @@ function sample_content(): array
         'closing'  => 'With best compliments',
     ]);
 }
+
+/** Smart Muslim invitation details form (bride side → Nikah card, groom side → Valima card).
+ *  assets/smartform.js fills it, keeps the live preview in sync and writes JSON into input[name=content]. */
+function smart_editor(array $c, string $side = ''): void
+{
+    $chips = function (string $for, array $vals): void {
+        echo '<div class="sf-chips" data-for="' . e($for) . '">';
+        foreach ($vals as $v) echo '<button type="button" class="chip" data-v="' . e($v) . '">' . e(str_replace("\n", ' · ', $v)) . '</button>';
+        echo '</div>';
+    };
+    $fnFields = function (string $k) use ($chips): void {
+        $nikah = $k === 'nikah'; ?>
+      <div class="ed-grid2">
+        <label class="ed-f"><small>📅 Date</small><input type="date" data-i="<?= $k ?>.date"></label>
+        <div class="ed-f"><small>🌙 Hijri date <i>(auto — fix by a day if needed)</i></small>
+          <div class="sf-hijri"><input data-i="<?= $k ?>.hijri" maxlength="80" placeholder="Pick the date first">
+            <button type="button" class="icon-btn sm" data-hoff="<?= $k ?>:-1" title="One day earlier">−1</button>
+            <button type="button" class="icon-btn sm" data-hoff="<?= $k ?>:1" title="One day later">+1</button></div></div>
+      </div>
+      <?php if ($nikah): ?>
+        <label class="ed-f"><small>🕌 Nikah time</small><input data-i="nikah.time" maxlength="60" placeholder="After Namaz-e-Zohar"></label>
+        <?php $chips('nikah.time', ['After Namaz-e-Zohar', 'After Namaz-e-Asr', 'After Namaz-e-Maghrib', 'After Namaz-e-Isha', 'After Namaz-e-Juma']); ?>
+        <label class="ed-f"><small>🕌 Nikah at (masjid / place)</small><input data-i="nikah.venue" maxlength="120" placeholder="Jama Masjid Mahmoodia"></label>
+        <label class="ed-f"><small>📍 Address</small><input data-i="nikah.address" maxlength="200" placeholder="Jalal Baba Nagar, MM Pahdi, Rajendra Nagar, Hyderabad."></label>
+        <div class="ed-grid2">
+          <label class="ed-f"><small>🍽️ Dinner time <i>(optional)</i></small><input type="time" data-i="nikah.dinner"></label>
+          <label class="ed-f"><small>🏛️ Dinner venue</small><input data-i="nikah.dvenue" maxlength="120" placeholder="Marital Function Hall"></label>
+        </div>
+        <label class="ed-f"><small>📍 Dinner venue address</small><input data-i="nikah.daddress" maxlength="200" placeholder="Pillar No. 240, Opp. Fisheries Dept, Dairy Farm, Attapur, Hyderabad"></label>
+      <?php else: ?>
+        <div class="ed-grid2">
+          <label class="ed-f"><small>🍽️ Dinner time</small><input type="time" data-i="valima.dinner"></label>
+          <label class="ed-f"><small>🏛️ Venue</small><input data-i="valima.venue" maxlength="120" placeholder="O.S. Palace"></label>
+        </div>
+        <label class="ed-f"><small>📍 Venue address</small><input data-i="valima.address" maxlength="200" placeholder="Hashamabad, Chandrayangutta, Hyderabad."></label>
+      <?php endif;
+    };
+    ?>
+  <input type="hidden" name="content" id="contentJson" value="<?= e(json_attr($c)) ?>">
+  <div class="sf" id="smartForm" data-side="<?= e($side ?: 'bride') ?>">
+
+    <div class="ed-block sf-o1">
+      <div class="ed-title"><span>1</span>Whose card is this? <em class="ed-ai">✨ Smart</em></div>
+      <div class="sf-sides" role="radiogroup">
+        <label><input type="radio" name="inv_side" value="bride"><span><i>👰</i><b>Bride side</b><small>Main: <b>Nikah</b> · box: Valima</small></span></label>
+        <label><input type="radio" name="inv_side" value="groom"><span><i>🤵</i><b>Groom side</b><small>Main: <b>Valima</b> · box: Nikah</small></span></label>
+      </div>
+    </div>
+
+    <div class="ed-block sf-o2">
+      <div class="ed-title"><span>2</span>Bismillah &amp; elders</div>
+      <label class="ed-f"><small>Top line</small><textarea data-i="top" rows="2" maxlength="160"></textarea></label>
+      <?php $chips('top', ["In the name of Allah\nThe most beneficent and merciful", 'بسم الله الرحمن الرحيم', 'Bismillah-ir-Rahman-ir-Raheem', '786']); ?>
+      <label class="ed-f"><small>Under the guardianship of — one line each <i>(optional, leave empty to hide)</i></small>
+        <textarea data-i="guardians" rows="4" maxlength="500" placeholder="Hazrath Syed … Sahab Qibla&#10;&amp;&#10;Mrs. … Begum Saheba (Dadi)&#10;W/o Late Mohammed … Sahab"></textarea></label>
+      <label class="ed-f"><small>Heading for that list</small><input data-i="guard_label" maxlength="60"></label>
+    </div>
+
+    <div class="ed-block sf-o3">
+      <div class="ed-title"><span>3</span><b data-sl="hosts">Parents who invite</b></div>
+      <label class="ed-f"><small data-sl="hostsLbl">Parents' names</small><input data-i="hosts" maxlength="200" placeholder="Mrs. &amp; Mr. Mohammed Aleem Hussain"></label>
+      <label class="ed-f"><small>Invitation line</small><textarea data-i="invite" rows="2" maxlength="200"></textarea></label>
+      <div class="ed-grid2">
+        <label class="ed-f"><small>Occasion</small><input data-i="title" maxlength="60"></label>
+        <label class="ed-f"><small>Relation line</small><input data-i="relation" maxlength="60"></label>
+      </div>
+    </div>
+
+    <div class="ed-block sf-o4">
+      <div class="ed-title"><span>4</span>Bride &amp; Groom</div>
+      <div class="sf-couple">
+        <div class="sf-person" data-who="bride">
+          <div class="sub-lbl">👰 <span data-sl="brideLbl">Bride</span></div>
+          <div class="ed-grid2">
+            <label class="ed-f"><small>Name</small><input data-i="bride" maxlength="60" placeholder="Maryam Begum"></label>
+            <label class="ed-f"><small>Qualification <i>(optional)</i></small><input data-i="bride_q" maxlength="40" placeholder="B.Tech"></label>
+          </div>
+          <label class="ed-f sf-par"><small>Bride's father <i>(printed as “D/o …”)</i></small><input data-i="bride_parent" maxlength="160" placeholder="Mr. … Sahab"></label>
+        </div>
+        <div class="sf-person" data-who="groom">
+          <div class="sub-lbl">🤵 <span data-sl="groomLbl">Groom</span></div>
+          <div class="ed-grid2">
+            <label class="ed-f"><small>Name</small><input data-i="groom" maxlength="60" placeholder="Gulam Fahad Ahmed"></label>
+            <label class="ed-f"><small>Qualification <i>(optional)</i></small><input data-i="groom_q" maxlength="40" placeholder="MBA"></label>
+          </div>
+          <label class="ed-f sf-par"><small>Groom's father <i>(printed as “S/o …”)</i></small><input data-i="groom_parent" maxlength="160" placeholder="Mr. Gulam Maqbool Ahmed Sahab"></label>
+        </div>
+      </div>
+    </div>
+
+    <div class="ed-block sf-fn" data-fn="nikah">
+      <div class="ed-title"><span>5</span><b data-sl="nikahT">Nikah</b></div>
+      <label class="sf-toggle sf-boxtoggle"><input type="checkbox" data-i="box"> Show Nikah details in the small side box</label>
+      <div class="sf-fnbody"><?php $fnFields('nikah'); ?></div>
+    </div>
+
+    <div class="ed-block sf-fn" data-fn="valima">
+      <div class="ed-title"><span>6</span><b data-sl="valimaT">Valima</b></div>
+      <label class="sf-toggle sf-boxtoggle"><input type="checkbox" data-i="box"> Show Valima details in the small side box</label>
+      <div class="sf-fnbody"><?php $fnFields('valima'); ?></div>
+    </div>
+
+    <div class="ed-block sf-o9">
+      <div class="ed-title"><span>7</span>Closing</div>
+      <label class="sf-toggle"><input type="checkbox" data-i="insha"> Print “IN SHA ALLAH” above the date</label>
+      <label class="ed-f"><small>Closing line</small><input data-i="closing" maxlength="200"></label>
+      <?php $chips('closing', ['With Best Compliments From : Near & Dear', 'Duas & Regards : All Family Members', 'Awaiting your gracious presence', 'Your presence & duas are our gift']); ?>
+      <label class="ed-f"><small>RSVP / contact <i>(optional)</i></small><input data-i="rsvp" maxlength="200" placeholder="Contact: +91 98xxxxxx10"></label>
+    </div>
+  </div>
+<?php }

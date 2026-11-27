@@ -108,3 +108,43 @@
 .wc-thumb .wc-msg, .wc-thumb .wc-fam, .wc-thumb .wc-bless, .wc-thumb .wc-hosts, .wc-thumb .wc-rsvp, .wc-thumb .wc-events, .wc-thumb .wc-intro { display: none; }
 .wc-thumb .wc-n { font-size: 13cqw; }
 .wc-thumb .wc-headline { font-size: 3.6cqw; }
+
+/* ---------- Muslim Nikah / Valima card (smart details form) ---------- */
+.wc-mus .wc-in { inset: 3.4cqw 4.6cqw; justify-content: center; }
+.wcm { width: 100%; display: flex; flex-direction: column; align-items: center; gap: .55cqw; line-height: 1.22; font-style: italic; font-size: 2.55cqw; }
+.wcm b { font-weight: 600; }
+.wcm-top { font-family: var(--fn-body); font-size: 2.5cqw; color: var(--acc); white-space: pre-line; }
+.wcm-top::first-line { font-family: var(--fn-script); font-size: 4.6cqw; letter-spacing: 0; }
+.wcm-guard { font-size: 2.45cqw; color: var(--ink); }
+.wcm-guard small { display: block; font-size: 2.6cqw; color: var(--soft); }
+.wcm-hosts { font-family: var(--fn-script); font-style: normal; font-size: 5.4cqw; color: var(--acc); line-height: 1.1; margin-top: .4cqw; }
+.wcm-invite { font-size: 2.55cqw; color: var(--soft); max-width: 86cqw; }
+.wcm-title { display: flex; align-items: center; gap: 2cqw; width: 80%; font-family: var(--fn-script); font-style: normal; font-size: 4.8cqw; color: var(--acc); line-height: 1.1; }
+.wcm-title i, .wcm-insha i { flex: 1; height: .25cqw; background: currentColor; opacity: .7; }
+.wcm-rel { font-size: 2.6cqw; }
+.wcm-mid { width: 100%; display: grid; grid-template-columns: 1fr; align-items: center; gap: 2cqw; margin: .4cqw 0; }
+.wcm-has-box .wcm-mid { grid-template-columns: 24cqw 1fr; text-align: center; }
+.wcm-box { display: flex; flex-direction: column; gap: .15cqw; padding: 1.2cqw .8cqw; border: .3cqw solid var(--acc); outline: .15cqw solid var(--acc); outline-offset: -1cqw; border-radius: 1cqw; font-size: 2.15cqw; line-height: 1.2; }
+.wcm-box-t { font-family: var(--fn-script); font-style: normal; font-weight: 400 !important; font-size: 4.6cqw; color: var(--acc); line-height: 1; }
+.wcm-box-v { font-weight: 600; }
+.wcm-box small { font-size: 1.9cqw; color: var(--soft); }
+.wcm-couple { display: flex; flex-direction: column; align-items: center; gap: .1cqw; min-width: 0; }
+.wcm-nm { display: flex; flex-direction: column; align-items: center; line-height: 1; }
+.wc-mus .wc-n { font-size: 7.4cqw; line-height: 1.05; }
+.wcm-has-box .wc-n { font-size: 6.6cqw; }
+.wcm-q { font-family: var(--fn-head); font-style: normal; font-size: 2.2cqw; letter-spacing: .08em; align-self: flex-end; margin-right: 6%; color: var(--soft); }
+.wcm-with { font-size: 2.6cqw; color: var(--soft); }
+.wcm-par { font-size: 3cqw; margin-top: .4cqw; }
+.wcm-insha { display: flex; align-items: center; gap: 1.6cqw; width: 46%; font-family: var(--fn-head); font-style: normal; font-size: 2.3cqw; letter-spacing: .1em; color: var(--acc); }
+.wcm-date { font-size: 3.1cqw; font-weight: 600; font-style: normal; font-family: var(--fn-body); }
+.wcm-hijri { font-size: 2.7cqw; }
+.wcm-row { font-size: 2.65cqw; }
+.wcm-sm { font-size: 2.35cqw; color: var(--soft); }
+.wcm-dinner { font-size: 3.1cqw; margin-top: .4cqw; }
+.wcm-venue { font-size: 3.6cqw; font-weight: 600; color: var(--acc); }
+.wcm-orn { width: 30cqw; margin: .3cqw 0; }
+.wcm-closing { font-size: 2.8cqw; font-weight: 600; }
+.wcm-rsvp { font-size: 2.3cqw; color: var(--soft); }
+/* small shop thumbnails: just the names */
+.wc-thumb .wcm > :not(.wcm-mid):not(.wcm-top), .wc-thumb .wcm-box, .wc-thumb .wcm-par, .wc-thumb .wcm-q { display: none; }
+.wc-ivory.wc-mus .wc-n { font-size: 6cqw; }

@@ -23,6 +23,96 @@
     return `${h}:${String(m).padStart(2, '0')} ${ap}`;
   }
 
+  /* ---------- Muslim invitation helpers (dates, Hijri, times) ---------- */
+  const MON3 = ['Jan.', 'Feb.', 'Mar.', 'Apr.', 'May', 'Jun.', 'Jul.', 'Aug.', 'Sep.', 'Oct.', 'Nov.', 'Dec.'];
+  const HMONTHS = ['Muharram-ul-Haram', 'Safar-ul-Muzaffar', 'Rabi-ul-Awwal', 'Rabi-us-Sani', 'Jamadi-ul-Awwal', 'Jamadi-us-Sani',
+    'Rajab-ul-Murajjab', 'Shaban-ul-Muazzam', 'Ramzan-ul-Mubarak', 'Shawwal-ul-Mukarram', 'Zil-Qadah', 'Zil-Hijjah'];
+  const ord = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
+  function ymd(d) { if (!/^\d{4}-\d{2}-\d{2}$/.test(d || '')) return null; const [y, m, day] = d.split('-').map(Number); return new Date(y, m - 1, day, 12); }
+  /** "Saturday", "26th December 2026", "26th Dec. 2026" */
+  function dparts(d) {
+    const dt = ymd(d); if (!dt) return null;
+    const day = ord(dt.getDate());
+    return { wd: DAYS[dt.getDay()], long: `${day} ${MONTHS[dt.getMonth()]} ${dt.getFullYear()}`, short: `${day} ${MON3[dt.getMonth()]} ${dt.getFullYear()}` };
+  }
+  /** Hijri date for a Gregorian date. off = days to shift (India / Pakistan moon sighting is usually 1 day after Saudi). */
+  function hijri(d, off) {
+    const dt = ymd(d); if (!dt) return '';
+    dt.setDate(dt.getDate() + (off | 0));
+    let parts = null;
+    for (const cal of ['islamic-umalqura', 'islamic-civil', 'islamic']) {
+      try { parts = new Intl.DateTimeFormat('en-u-ca-' + cal, { day: 'numeric', month: 'numeric', year: 'numeric' }).formatToParts(dt); break; } catch (e) { /* next */ }
+    }
+    if (!parts) return '';
+    const g = t => parseInt((parts.find(p => p.type === t) || {}).value, 10);
+    const day = g('day'), mon = g('month'), yr = g('year') || g('relatedYear');
+    return day && mon ? `${ord(day)} ${HMONTHS[mon - 1]} ${yr} Hijri` : '';
+  }
+  /** "21:00" → "9:00 p.m." (short: "9 pm") */
+  function t12(t, short) {
+    if (!/^\d{2}:\d{2}$/.test(t || '')) return '';
+    let [h, m] = t.split(':').map(Number);
+    const ap = h >= 12 ? 'p.m.' : 'a.m.'; h = h % 12 || 12;
+    return short ? `${h}${m ? ':' + String(m).padStart(2, '0') : ''} ${ap.replace(/\./g, '')}` : `${h}:${String(m).padStart(2, '0')} ${ap}`;
+  }
+  const noRel = s => String(s || '').replace(/^\s*(s\s*\/\s*o|d\s*\/\s*o|son of|daughter of)[.:\s]*/i, '').trim();
+
+  /** Inside of a Muslim card: bride side → Nikah is the main function (Valima in the side box); groom side → the other way round. */
+  function musHTML(c, orn) {
+    const v = c.inv, isB = v.side === 'bride';
+    const own = (isB ? v.nikah : v.valima) || {}, oth = (isB ? v.valima : v.nikah) || {};
+    const kid = isB ? { n: v.bride, q: v.bride_q } : { n: v.groom, q: v.groom_q };
+    const mate = isB ? { n: v.groom, q: v.groom_q, p: v.groom_parent, r: 'S/o' } : { n: v.bride, q: v.bride_q, p: v.bride_parent, r: 'D/o' };
+    const dOwn = dparts(own.date), dOth = dparts(oth.date);
+    const line = (lbl, val) => val ? `<b>${lbl}</b> ${esc(val)}` : '';
+
+    let box = '';
+    if (v.box && (oth.date || oth.venue || oth.time || oth.dinner)) {
+      box = `<div class="wcm-box"><b class="wcm-box-t">${isB ? 'Valima' : 'Nikah'}</b>
+        ${dOth ? `<span>On ${dOth.wd}</span><span>${esc(dOth.short)}</span>` : ''}
+        ${isB ? (oth.dinner ? `<span>Dinner : ${t12(oth.dinner, true)}</span>` : '') : (oth.time ? `<span>${esc(oth.time)}</span>` : '')}
+        ${oth.venue ? `<span>${isB ? 'Venue' : 'At'} :</span><span class="wcm-box-v">${esc(oth.venue)}</span>` : ''}
+        ${oth.address ? `<small>${nl(oth.address)}</small>` : ''}</div>`;
+    }
+    let main = '';
+    if (isB) {
+      if (own.time || own.venue) main += `<div class="wcm-row">${own.time ? `<b>Nikah :</b> ${esc(own.time)}` : '<b>Nikah</b>'}${own.venue ? ` &nbsp; <b>At :</b> ${esc(own.venue)}` : ''}</div>`;
+      if (own.address) main += `<div class="wcm-row wcm-sm">${nl(own.address)}</div>`;
+      if (own.dinner) main += `<div class="wcm-dinner">Dinner : ${t12(own.dinner)}</div>`;
+      if (own.dvenue) main += `<div class="wcm-venue">Venue : ${esc(own.dvenue)}</div>`;
+      if (own.daddress) main += `<div class="wcm-row wcm-sm">${nl(own.daddress)}</div>`;
+    } else {
+      if (own.time) main += `<div class="wcm-row">${esc(own.time)}</div>`;
+      if (own.dinner) main += `<div class="wcm-dinner">Dinner : ${t12(own.dinner)}</div>`;
+      if (own.venue) main += `<div class="wcm-venue">Venue : ${esc(own.venue)}</div>`;
+      if (own.address) main += `<div class="wcm-row wcm-sm">${nl(own.address)}</div>`;
+    }
+    const nm = (n, q, fallback) => `<div class="wcm-nm"><span class="wc-n">${esc(n || fallback)}</span>${q ? `<span class="wcm-q">${esc(q)}</span>` : ''}</div>`;
+    return `<div class="wcm${box ? ' wcm-has-box' : ''}">
+      ${v.top ? `<div class="wcm-top">${nl(v.top)}</div>` : ''}
+      ${v.guardians ? `<div class="wcm-guard">${v.guard_label ? `<small>${esc(v.guard_label)}</small>` : ''}${nl(v.guardians)}</div>` : ''}
+      ${v.hosts ? `<div class="wcm-hosts">${esc(v.hosts)}</div>` : ''}
+      ${v.invite ? `<div class="wcm-invite">${nl(v.invite)}</div>` : ''}
+      ${v.title ? `<div class="wcm-title"><i></i><span>${esc(v.title)}</span><i></i></div>` : ''}
+      ${v.relation ? `<div class="wcm-rel">${esc(v.relation)}</div>` : ''}
+      <div class="wcm-mid">${box}
+        <div class="wcm-couple">
+          ${nm(kid.n, kid.q, isB ? 'Bride' : 'Groom')}
+          <i class="wcm-with">with</i>
+          ${nm(mate.n, mate.q, isB ? 'Groom' : 'Bride')}
+          ${mate.p ? `<div class="wcm-par">${mate.r} ${esc(noRel(mate.p))}</div>` : ''}
+        </div>
+      </div>
+      ${v.insha ? '<div class="wcm-insha"><i></i>IN SHA ALLAH<i></i></div>' : ''}
+      ${dOwn ? `<div class="wcm-date">On ${dOwn.wd} ${esc(dOwn.long)}</div>` : ''}
+      ${own.hijri ? `<div class="wcm-hijri">(${esc(own.hijri)})</div>` : ''}
+      ${main}
+      <div class="wc-orn wcm-orn">${orn}</div>
+      ${v.closing ? `<div class="wcm-closing">${esc(v.closing)}</div>` : ''}
+      ${v.rsvp ? `<div class="wcm-rsvp">${esc(v.rsvp)}</div>` : ''}
+    </div>`;
+  }
+
   /* ---------- ornaments (inline SVG, coloured by the theme's accent) ---------- */
   const ORN = {
     flourish: '<svg viewBox="0 0 240 30" aria-hidden="true"><path d="M2 15h80M158 15h80" stroke="currentColor" stroke-width="1.2" fill="none"/><path d="M120 3c6 6 6 18 0 24-6-6-6-18 0-24z" fill="currentColor"/><circle cx="100" cy="15" r="3" fill="currentColor"/><circle cx="140" cy="15" r="3" fill="currentColor"/><path d="M82 15c6-8 12-8 15 0M158 15c-6-8-12-8-15 0" stroke="currentColor" stroke-width="1.2" fill="none"/></svg>',
@@ -88,11 +178,12 @@
     const fam = (c.bride_family || c.groom_family)
       ? `<div class="wc-fam">${c.bride_family ? `<span>${nl(c.bride_family)}</span>` : ''}${c.bride_family && c.groom_family ? '<i>with</i>' : ''}${c.groom_family ? `<span>${nl(c.groom_family)}</span>` : ''}</div>` : '';
     const corners = t === 'pearl' ? ['tl', 'tr', 'bl', 'br'].map((k, i) => `<img class="wc-rose wc-rose-${k}" alt="" src="${rosesURL({ corner: k, seed: 3 + i * 11, count: k[0] === 't' ? 5 : 4 })}">`).join('') : '';
-    return `<div class="wc wc-${esc(t)}${data.image ? ' wc-has-img' : ''}${evs.length > 3 ? ' wc-many' : ''}"${img}>
+    const mus = c.inv && c.inv.side;
+    return `<div class="wc wc-${esc(t)}${data.image ? ' wc-has-img' : ''}${evs.length > 3 ? ' wc-many' : ''}${mus ? ' wc-mus' : ''}"${img}>
       <div class="wc-bg"></div>${corners}
       <div class="wc-frame">
         <div class="wc-corner tl"></div><div class="wc-corner tr"></div><div class="wc-corner bl"></div><div class="wc-corner br"></div>
-        <div class="wc-in">
+        <div class="wc-in">${mus ? musHTML(c, orn) : `
           ${c.headline ? `<div class="wc-headline">${nl(c.headline)}</div>` : ''}
           <div class="wc-orn">${orn}</div>
           ${c.blessing ? `<div class="wc-bless"><small>With the blessings of</small>${nl(c.blessing)}</div>` : ''}
@@ -109,7 +200,7 @@
           ${c.rsvp ? `<div class="wc-rsvp">${nl(c.rsvp)}</div>` : ''}
           <div class="wc-orn wc-orn-b">${orn}</div>
           ${c.closing ? `<div class="wc-closing">${nl(c.closing)}</div>` : ''}
-          ${c.hashtag ? `<div class="wc-tag">${esc(c.hashtag.startsWith('#') ? c.hashtag : '#' + c.hashtag)}</div>` : ''}
+          ${c.hashtag ? `<div class="wc-tag">${esc(c.hashtag.startsWith('#') ? c.hashtag : '#' + c.hashtag)}</div>` : ''}`}
         </div>
       </div>
     </div>`;
@@ -187,5 +278,5 @@
     };
   }
 
-  root.WCard = { html, render, suggest, roses, rosesURL, WORDING, fmtDate, fmtTime, esc };
+  root.WCard = { html, render, suggest, roses, rosesURL, WORDING, fmtDate, fmtTime, esc, hijri, dparts, t12, noRel };
 })(window);

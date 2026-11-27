@@ -438,3 +438,50 @@
 .ad-gal > div { display: grid; gap: 4px; font-size: .75rem; }
 .ad-gal img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px; }
 .ad-gal input[type=text], .ad-gal input:not([type]) { font-size: .78rem; padding: 4px 6px; border: 1px solid var(--line); border-radius: 8px; }
+
+/* ---------- Groom / bride side picker (register + side page) ---------- */
+.side-pick { border: 0; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.side-pick legend { font-weight: 700; color: var(--maroon); font-size: .9rem; margin-bottom: 6px; padding: 0; }
+.sp-opt input, .sf-sides input { position: absolute; opacity: 0; pointer-events: none; }
+.sp-opt span, .sf-sides span { display: grid; justify-items: center; gap: 2px; text-align: center; padding: 12px 8px; border: 2px solid var(--line); border-radius: 16px; background: #fff; cursor: pointer; transition: .15s; height: 100%; box-sizing: border-box; }
+.sp-opt i, .sf-sides i { font-style: normal; font-size: 1.8rem; line-height: 1.1; }
+.sp-opt b, .sf-sides b { color: var(--maroon); }
+.sp-opt small, .sf-sides small { font-size: .72rem; color: var(--muted); line-height: 1.25; }
+.sp-opt input:checked + span, .sf-sides input:checked + span { border-color: var(--maroon); background: linear-gradient(135deg, #fdf0f3, #fff7e8); box-shadow: 0 6px 18px -10px rgba(122,31,61,.6); }
+.sp-opt input:focus-visible + span, .sf-sides input:focus-visible + span { outline: 3px solid rgba(161,42,85,.3); }
+.side-help { font-size: .8rem; line-height: 1.5; margin: 0; }
+
+/* ---------- Smart Nikah / Valima details form ---------- */
+.sf { display: grid; gap: 14px; }
+.sf-o1 { order: 1; } .sf-o2 { order: 2; } .sf-o3 { order: 3; } .sf-o4 { order: 4; } .sf-o9 { order: 9; }
+.sf-fn { order: 6; } .sf-fn.sf-main { order: 5; border-color: var(--maroon-2); box-shadow: 0 8px 24px -18px rgba(122,31,61,.7); }
+.sf-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.sf-sides label { position: relative; }
+.sf-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: -4px; }
+.sf-chips .chip { font-size: .72rem; padding: 5px 10px; cursor: pointer; }
+.sf-hijri { display: flex; gap: 6px; align-items: center; }
+.sf-hijri input { flex: 1; min-width: 0; }
+.sf-toggle { display: flex; align-items: center; gap: 8px; font-size: .85rem; font-weight: 600; color: var(--maroon); cursor: pointer; }
+.sf-toggle input { width: 18px; height: 18px; accent-color: var(--maroon); }
+.sf-main .sf-boxtoggle { display: none; }
+.sf-off .sf-fnbody { display: none; }
+.sf-couple { display: grid; gap: 12px; }
+.sf-person { display: grid; gap: 8px; padding: 10px; border-radius: 14px; background: #fcf8f3; }
+.sf[data-side="groom"] .sf-person[data-who="groom"] { order: -1; }
+.sf[data-side="bride"] .sf-person[data-who="bride"] .sf-par, .sf[data-side="groom"] .sf-person[data-who="groom"] .sf-par { display: none; }
+.sf-note { background: #f1f8ee; border: 1px solid #cfe5c6; color: #2f5a2a; border-radius: 14px; padding: 10px 14px; font-size: .85rem; }
+.sf-status { display: inline-block; margin-left: 6px; font-size: .75rem; color: var(--ok, #2e7d32); font-weight: 600; }
+
+/* ---------- Shop: "my invitation details" banner + religion filter ---------- */
+.my-details { display: flex; align-items: center; gap: 14px; margin: 18px 0 6px; padding: 14px 18px; border-radius: 20px;
+  background: linear-gradient(120deg, #fff4e6, #fdeaf0); border: 1px solid #f1d3b8; }
+.my-details.has { background: linear-gradient(120deg, #eef6ea, #f7fbf4); border-color: #cfe5c6; }
+.md-ic { font-size: 2.2rem; line-height: 1; }
+.md-txt { flex: 1; display: grid; gap: 2px; min-width: 0; }
+.md-txt b { color: var(--maroon); }
+.md-txt small { color: var(--muted); font-size: .8rem; }
+.md-act { display: grid; justify-items: center; gap: 4px; }
+.md-side { font-size: .72rem; color: var(--muted); }
+@media (max-width: 640px) { .my-details { flex-wrap: wrap; } .md-act { width: 100%; } .md-act .btn { width: 100%; } }
+.rel-filters small { opacity: .7; font-weight: 500; margin-left: 2px; }
+.chip-soon { opacity: .5; cursor: default; border-style: dashed; }

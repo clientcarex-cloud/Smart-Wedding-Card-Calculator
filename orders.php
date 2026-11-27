@@ -100,7 +100,7 @@ site_nav('orders');
     <?php endif; ?>
   </section>
 </main>
-<script src="assets/cards.js?v=2"></script>
+<script src="assets/cards.js?v=3"></script>
 <script>
 document.querySelectorAll('[data-card]').forEach(el => WCard.render(el, JSON.parse(el.dataset.card)));
 <?php if ($one && isset($_GET['placed'])): ?>try { localStorage.removeItem('wc_design_<?= (int)$one['design_id'] ?>'); } catch (e) {}<?php endif; ?>

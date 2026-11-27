@@ -120,6 +120,8 @@ function schema_sql(): array
           id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
           name VARCHAR(60) NOT NULL,
           mobile VARCHAR(20) NOT NULL,
+          side VARCHAR(10) NULL,
+          card_details MEDIUMTEXT NULL,
           pin_hash VARCHAR(255) NOT NULL,
           failed_attempts INT UNSIGNED NOT NULL DEFAULT 0,
           locked_until INT UNSIGNED NOT NULL DEFAULT 0,
@@ -191,6 +193,7 @@ function commerce_schema_sql(): array
           id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
           title VARCHAR(100) NOT NULL,
           category VARCHAR(30) NOT NULL DEFAULT 'wedding',
+          religion VARCHAR(20) NOT NULL DEFAULT 'muslim',
           style VARCHAR(30) NOT NULL DEFAULT 'modern',
           theme VARCHAR(30) NOT NULL DEFAULT 'royal',
           format VARCHAR(20) NOT NULL DEFAULT 'flat',
@@ -348,7 +351,7 @@ function migrate_schema(PDO $pdo): void
     }
     // printed card formats, finishing, real photos & 360° spin frames; e-invite photos
     $c2 = $pdo->query("SELECT CONCAT(TABLE_NAME, '.', COLUMN_NAME) FROM information_schema.COLUMNS
-        WHERE TABLE_SCHEMA = DATABASE() AND COLUMN_NAME IN ('format', 'photos')")->fetchAll(PDO::FETCH_COLUMN);
+        WHERE TABLE_SCHEMA = DATABASE() AND COLUMN_NAME IN ('format', 'photos', 'side', 'religion')")->fetchAll(PDO::FETCH_COLUMN);
     if (!in_array('card_designs.format', $c2, true)) {
         $pdo->exec("ALTER TABLE card_designs ADD COLUMN format VARCHAR(20) NOT NULL DEFAULT 'flat' AFTER theme,
                     ADD COLUMN features VARCHAR(255) NOT NULL DEFAULT '' AFTER format,
@@ -358,6 +361,14 @@ function migrate_schema(PDO $pdo): void
     }
     if (!in_array('einvites.photos', $c2, true)) {
         $pdo->exec('ALTER TABLE einvites ADD COLUMN photos TEXT NULL AFTER content');
+    }
+    // groom / bride side of each account + their saved invitation details; religion of each design
+    if (!in_array('users.side', $c2, true)) {
+        $pdo->exec('ALTER TABLE users ADD COLUMN side VARCHAR(10) NULL AFTER mobile, ADD COLUMN card_details MEDIUMTEXT NULL AFTER side');
+    }
+    if (!in_array('card_designs.religion', $c2, true)) {
+        // every design in the catalog so far is a Muslim (Nikah / Valima) card
+        $pdo->exec("ALTER TABLE card_designs ADD COLUMN religion VARCHAR(20) NOT NULL DEFAULT 'muslim' AFTER category");
     }
 }
 

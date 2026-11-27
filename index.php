@@ -13,7 +13,7 @@ $invite = !empty($_SESSION['pending_invite']) ? wedding_by_code($_SESSION['pendi
 
 $mode   = ($_GET['mode'] ?? ($invite ? 'register' : 'login')) === 'register' ? 'register' : 'login';
 $errors = [];
-$old    = ['name' => '', 'mobile' => ''];
+$old    = ['name' => '', 'mobile' => '', 'side' => ''];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
@@ -21,7 +21,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $name   = trim((string)($_POST['name'] ?? ''));
     $mobile = normalize_mobile((string)($_POST['mobile'] ?? ''));
     $pin    = (string)($_POST['pin'] ?? '');
-    $old    = ['name' => $name, 'mobile' => $mobile];
+    $side   = isset(USER_SIDES[$_POST['side'] ?? '']) ? $_POST['side'] : '';
+    $old    = ['name' => $name, 'mobile' => $mobile, 'side' => $side];
 
     $digits = ltrim($mobile, '+');
     if (strlen($digits) < 8 || strlen($digits) > 15) $errors[] = 'Enter a valid mobile number (8–15 digits).';
@@ -31,6 +32,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $pin2 = (string)($_POST['pin2'] ?? '');
         if (mb_strlen($name) < 2 || mb_strlen($name) > 60) $errors[] = 'Please enter your name (2–60 characters).';
         if ($pin !== $pin2) $errors[] = 'PINs do not match.';
+        if (!$side) $errors[] = 'Please choose: are you from the Groom side or the Bride side?';
 
         if (!$errors) {
             $st = db()->prepare('SELECT 1 FROM users WHERE mobile = ?');
@@ -38,8 +40,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($st->fetch()) {
                 $errors[] = 'This mobile number is already registered. Please login.';
             } else {
-                db()->prepare('INSERT INTO users (name, mobile, pin_hash) VALUES (?, ?, ?)')
-                    ->execute([$name, $mobile, password_hash($pin, PASSWORD_DEFAULT)]);
+                db()->prepare('INSERT INTO users (name, mobile, side, pin_hash) VALUES (?, ?, ?, ?)')
+                    ->execute([$name, $mobile, $side, password_hash($pin, PASSWORD_DEFAULT)]);
                 flash('ok', "Welcome, {$name}!");
                 finish_login(['id' => (int)db()->lastInsertId(), 'name' => $name]);
             }
@@ -106,6 +108,7 @@ page_head(APP_NAME, 'auth-page');
       <input type="hidden" name="action" value="<?= $mode ?>">
 
       <?php if ($mode === 'register'): ?>
+        <?php side_picker($old['side']); ?>
         <label class="field">
           <span class="field-icon">👤</span>
           <input type="text" name="name" placeholder="Your full name" value="<?= e($old['name']) ?>" maxlength="60" required autocomplete="name">

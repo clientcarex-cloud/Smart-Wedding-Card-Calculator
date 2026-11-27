@@ -15,8 +15,8 @@ function page_head(string $title, string $bodyClass = '', string $extraHead = ''
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600&family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Great+Vibes&family=Playfair+Display:ital,wght@0,600;1,500&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="assets/style.css?v=10">
-  <link rel="stylesheet" href="assets/cards.css?v=2">
-  <link rel="stylesheet" href="assets/shop.css?v=2">
+  <link rel="stylesheet" href="assets/cards.css?v=3">
+  <link rel="stylesheet" href="assets/shop.css?v=3">
   <link rel="stylesheet" href="assets/viewer.css?v=1">
   <?= $extraHead ?>
 </head>
@@ -82,3 +82,15 @@ function flash_html(): string
     $icon = $f['type'] === 'ok' ? '✅' : '⚠️';
     return '<div class="toast toast-' . e($f['type']) . '" role="status"><span>' . $icon . '</span> ' . e($f['msg']) . '</div>';
 }
+
+/** "Are you from the groom's or the bride's side?" — asked when an account is made. */
+function side_picker(string $current = '', string $q = 'Who are you making the cards for?'): void
+{ ?>
+  <fieldset class="side-pick">
+    <legend><?= e($q) ?></legend>
+    <label class="sp-opt"><input type="radio" name="side" value="groom" required <?= $current === 'groom' ? 'checked' : '' ?>>
+      <span><i>🤵</i><b>Groom side</b><small>I am the groom / from the groom's family</small></span></label>
+    <label class="sp-opt"><input type="radio" name="side" value="bride" required <?= $current === 'bride' ? 'checked' : '' ?>>
+      <span><i>👰</i><b>Bride side</b><small>I am the bride / from the bride's family</small></span></label>
+  </fieldset>
+<?php }

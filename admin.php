@@ -109,6 +109,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $f = [
                     'title' => clip($_POST['title'] ?? '', 100),
                     'category' => array_key_exists($_POST['category'] ?? '', CARD_CATEGORIES) ? $_POST['category'] : 'wedding',
+                    'religion' => valid_religion((string)($_POST['religion'] ?? '')),
                     'style' => array_key_exists($_POST['style'] ?? '', CARD_STYLES) ? $_POST['style'] : 'modern',
                     'theme' => valid_theme((string)($_POST['theme'] ?? '')),
                     'format' => array_key_exists($_POST['format'] ?? '', PRINT_FORMATS) ? $_POST['format'] : 'flat',
@@ -405,7 +406,7 @@ $tabs = ['overview' => '📊 Overview', 'users' => '👥 Users', 'orders' => '�
 <?php elseif ($tab === 'catalog'):
     $editId = $_GET['edit'] ?? null;
     if ($editId !== null):
-        $d = ['id' => 0, 'title' => '', 'category' => 'wedding', 'style' => 'traditional', 'theme' => 'royal', 'format' => 'flat', 'features' => 'envelope', 'gallery' => '[]', 'spin' => '[]', 'description' => '', 'price' => '', 'mrp' => '', 'min_qty' => 100,
+        $d = ['id' => 0, 'title' => '', 'category' => 'wedding', 'religion' => 'muslim', 'style' => 'traditional', 'theme' => 'royal', 'format' => 'flat', 'features' => 'envelope', 'gallery' => '[]', 'spin' => '[]', 'description' => '', 'price' => '', 'mrp' => '', 'min_qty' => 100,
               'tiers' => '', 'paper' => '', 'size' => '', 'days' => 7, 'tags' => '', 'featured' => 0, 'active' => 1, 'sort_order' => 0, 'image' => null];
         if ((int)$editId) { $st = db()->prepare('SELECT * FROM card_designs WHERE id = ?'); $st->execute([(int)$editId]); $d = $st->fetch() ?: $d; } ?>
   <section class="panel">
@@ -421,6 +422,7 @@ $tabs = ['overview' => '📊 Overview', 'users' => '👥 Users', 'orders' => '�
           <label class="ed-f"><small>Design name</small><input name="title" maxlength="100" required value="<?= e($d['title']) ?>"></label>
           <div class="ed-grid2">
             <label class="ed-f"><small>Category</small><select name="category"><?php foreach (CARD_CATEGORIES as $k => [$l, $ic]): ?><option value="<?= $k ?>" <?= $d['category'] === $k ? 'selected' : '' ?>><?= $ic ?> <?= e($l) ?></option><?php endforeach; ?></select></label>
+            <label class="ed-f"><small>Religion <i>(shop filter · Muslim cards get the smart Nikah / Valima form)</i></small><select name="religion"><?php foreach (RELIGIONS as $k => [$l, $ic]): ?><option value="<?= $k ?>" <?= ($d['religion'] ?? 'muslim') === $k ? 'selected' : '' ?>><?= $ic ?> <?= e($l) ?></option><?php endforeach; ?></select></label>
             <label class="ed-f"><small>Style</small><select name="style"><?php foreach (CARD_STYLES as $k => $l): ?><option value="<?= $k ?>" <?= $d['style'] === $k ? 'selected' : '' ?>><?= e($l) ?></option><?php endforeach; ?></select></label>
             <label class="ed-f"><small>Price per card (<?= CURRENCY ?>)</small><input name="price" type="number" step="0.01" min="0" required value="<?= e((string)$d['price']) ?>"></label>
             <label class="ed-f"><small>MRP / strike price (<?= CURRENCY ?>)</small><input name="mrp" type="number" step="0.01" min="0" value="<?= e((string)$d['mrp']) ?>"></label>
@@ -472,7 +474,7 @@ $tabs = ['overview' => '📊 Overview', 'users' => '👥 Users', 'orders' => '�
       </div>
     </form>
   </section>
-  <script src="assets/cards.js?v=2"></script>
+  <script src="assets/cards.js?v=3"></script>
   <script>
   (function () {
     const sample = <?= json_attr(sample_content()) ?>;
@@ -548,6 +550,6 @@ $tabs = ['overview' => '📊 Overview', 'users' => '👥 Users', 'orders' => '�
   </section>
 <?php endif; ?>
 </main>
-<?php if ($tab !== 'catalog' || ($_GET['edit'] ?? null) === null): ?><script src="assets/cards.js?v=2"></script><?php endif; ?>
+<?php if ($tab !== 'catalog' || ($_GET['edit'] ?? null) === null): ?><script src="assets/cards.js?v=3"></script><?php endif; ?>
 <script>document.querySelectorAll('[data-card]').forEach(el => WCard.render(el, JSON.parse(el.dataset.card)));</script>
 <?php page_foot();

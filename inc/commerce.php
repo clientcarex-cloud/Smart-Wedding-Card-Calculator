@@ -64,6 +64,21 @@ const CARD_CATEGORIES = [
     'other'      => ['Other',      '🎉'],
 ];
 
+/** Religion of a design (shop filter). Muslim cards first; the others are ready for later. key => [label, emoji] */
+const RELIGIONS = [
+    'muslim'    => ['Muslim',    '🌙'],
+    'hindu'     => ['Hindu',     '🪔'],
+    'christian' => ['Christian', '✝️'],
+    'sikh'      => ['Sikh',      '☬'],
+    'all'       => ['Any faith', '✨'],
+];
+
+/** Who the account belongs to: key => [label, emoji, child word, own function, other function] */
+const USER_SIDES = [
+    'bride' => ['Bride side', '👰', 'daughter', 'nikah', 'valima'],
+    'groom' => ['Groom side', '🤵', 'son', 'valima', 'nikah'],
+];
+
 const CARD_STYLES = ['traditional' => 'Traditional', 'islamic' => 'Islamic', 'floral' => 'Floral', 'modern' => 'Modern'];
 
 /** Order flow: key => [label, emoji] (in order) */
@@ -141,6 +156,8 @@ function clean_content(mixed $c): array
         'stay'         => clip($c['stay'] ?? '', 300),
         'gifts'        => clip($c['gifts'] ?? '', 300),
         'events'       => [],
+        // structured Muslim (Nikah / Valima) invitation from the smart details form
+        'inv'          => clean_inv($c['inv'] ?? null),
     ];
     foreach (array_slice(is_array($c['events'] ?? null) ? $c['events'] : [], 0, MAX_EVENTS_ON_CARD) as $ev) {
         if (!is_array($ev)) continue;
@@ -154,6 +171,75 @@ function clean_content(mixed $c): array
         if ($row['name'] !== '' || $row['venue'] !== '' || $row['date'] !== '') $out['events'][] = $row;
     }
     return $out;
+}
+
+/** The smart Muslim invitation details (bride side → Nikah card, groom side → Valima card). */
+function clean_inv(mixed $v): ?array
+{
+    if (!is_array($v) || !isset(USER_SIDES[$v['side'] ?? ''])) return null;
+    $fn = function (mixed $f): array {
+        $f = is_array($f) ? $f : [];
+        $hm = fn($t) => preg_match('/^\d{2}:\d{2}$/', (string)$t) ? $t : '';
+        return [
+            'date'     => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($f['date'] ?? '')) ? $f['date'] : '',
+            'hijri'    => clip($f['hijri'] ?? '', 80),
+            'hoff'     => max(-2, min(2, (int)($f['hoff'] ?? -1))),
+            'time'     => clip($f['time'] ?? '', 60),
+            'venue'    => clip($f['venue'] ?? '', 120),
+            'address'  => clip($f['address'] ?? '', 200),
+            'dinner'   => $hm($f['dinner'] ?? ''),
+            'dvenue'   => clip($f['dvenue'] ?? '', 120),
+            'daddress' => clip($f['daddress'] ?? '', 200),
+        ];
+    };
+    return [
+        'side'         => $v['side'],
+        'top'          => clip($v['top'] ?? '', 160),
+        'guard_label'  => clip($v['guard_label'] ?? '', 60),
+        'guardians'    => clip($v['guardians'] ?? '', 500),
+        'hosts'        => clip($v['hosts'] ?? '', 200),
+        'invite'       => clip($v['invite'] ?? '', 200),
+        'title'        => clip($v['title'] ?? '', 60),
+        'relation'     => clip($v['relation'] ?? '', 60),
+        'bride'        => clip($v['bride'] ?? '', 60),
+        'bride_q'      => clip($v['bride_q'] ?? '', 40),
+        'bride_parent' => clip($v['bride_parent'] ?? '', 160),
+        'groom'        => clip($v['groom'] ?? '', 60),
+        'groom_q'      => clip($v['groom_q'] ?? '', 40),
+        'groom_parent' => clip($v['groom_parent'] ?? '', 160),
+        'insha'        => empty($v['insha']) ? 0 : 1,
+        'box'          => empty($v['box']) ? 0 : 1,
+        'nikah'        => $fn($v['nikah'] ?? null),
+        'valima'       => $fn($v['valima'] ?? null),
+        'closing'      => clip($v['closing'] ?? '', 200),
+        'rsvp'         => clip($v['rsvp'] ?? '', 200),
+    ];
+}
+
+/** The user's side ('bride' | 'groom') or '' when not chosen yet. */
+function user_side(?array $u): string
+{
+    return isset(USER_SIDES[$u['side'] ?? '']) ? $u['side'] : '';
+}
+
+/** The invitation details the user saved (with the smart form), or null. */
+function user_details(?array $u): ?array
+{
+    if (!$u || empty($u['card_details'])) return null;
+    $c = content_from_json($u['card_details']);
+    return $c['inv'] ? $c : null;
+}
+
+function save_user_details(int $uid, array $content): void
+{
+    $side = $content['inv']['side'] ?? null;
+    db()->prepare('UPDATE users SET card_details = ?' . ($side ? ', side = ?' : '') . ' WHERE id = ?')
+        ->execute($side ? [json_encode($content, JSON_UNESCAPED_UNICODE), $side, $uid] : [json_encode($content, JSON_UNESCAPED_UNICODE), $uid]);
+}
+
+function valid_religion(string $r): string
+{
+    return isset(RELIGIONS[$r]) ? $r : 'muslim';
 }
 
 function content_from_json(?string $json): array

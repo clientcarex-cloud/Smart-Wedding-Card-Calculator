@@ -213,7 +213,12 @@ function finish_login(array $user): never
             redirect('dashboard?w=' . $wid);
         }
     }
-    redirect(safe_back($back) ?: 'dashboard');
+    $dest = safe_back($back) ?: 'dashboard';
+    // accounts made before we asked: are you from the groom's or the bride's side? (asked once)
+    $st = db()->prepare('SELECT side FROM users WHERE id = ?');
+    $st->execute([(int)$user['id']]);
+    if (!isset(USER_SIDES[(string)$st->fetchColumn()])) { $_SESSION['after_side'] = $dest; redirect('side'); }
+    redirect($dest);
 }
 
 /** Only local pages of this app (e.g. "design?id=3") are allowed as a return target. */
@@ -283,7 +288,7 @@ function current_user(): ?array
     if (empty($_SESSION['uid'])) return null;
     static $user = null;
     if ($user === null) {
-        $st = db()->prepare('SELECT id, name, mobile, is_admin, blocked FROM users WHERE id = ?');
+        $st = db()->prepare('SELECT id, name, mobile, side, card_details, is_admin, blocked FROM users WHERE id = ?');
         $st->execute([$_SESSION['uid']]);
         $user = $st->fetch() ?: null;
         // blocked accounts are signed out (an admin may still view them)

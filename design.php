@@ -13,6 +13,7 @@ if (!$d) { http_response_code(404); flash('err', 'That design is not available a
 $pub  = design_public($d);
 $user = current_user();
 $errors = [];
+$smart = valid_religion((string)($d['religion'] ?? 'muslim')) === 'muslim';   // Nikah / Valima smart details form
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!$user) login_then("design?id=$id");   // wording is kept in the browser while they log in
@@ -46,6 +47,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ->execute([$code, $user['id'], $id, $d['title'], $theme, $qty, $unit, $total, json_encode($content, JSON_UNESCAPED_UNICODE),
                        $name, $mobile, $address, $city, $pin, $needBy, $notes, $hist]);
         $oid = (int)db()->lastInsertId();
+        if ($content['inv']) save_user_details((int)$user['id'], $content);   // reuse for the next design
         db()->prepare('UPDATE card_designs SET orders_count = orders_count + 1 WHERE id = ?')->execute([$id]);
         flash('ok', "🎉 Order $code placed! We will share a proof on WhatsApp before printing.");
         redirect("orders?id=$oid&placed=1");
@@ -53,7 +55,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $listCards = $user ? my_list_cards((int)$user['id']) : 0;
-$content = isset($_POST['content']) ? clean_content(json_decode((string)$_POST['content'], true)) : sample_content();
+$content = isset($_POST['content']) ? clean_content(json_decode((string)$_POST['content'], true))
+         : ($smart ? (user_details($user) ?? clean_content([])) : sample_content());
 $qty = max((int)$d['min_qty'], (int)($_POST['qty'] ?? ($listCards >= (int)$d['min_qty'] ? $listCards : (int)$d['min_qty'])));
 $theme = valid_theme((string)($_POST['theme'] ?? $d['theme']));
 $styleGuess = ['islamic' => 'islamic', 'traditional' => 'hindu', 'floral' => 'modern', 'modern' => 'modern'][$d['style']] ?? 'modern';
@@ -93,7 +96,11 @@ site_nav('shop');
 
       <?php if ($errors): ?><div class="alert"><?php foreach ($errors as $er) echo '<div>⚠️ ' . e($er) . '</div>'; ?></div><?php endif; ?>
 
-      <?php content_editor($content, $styleGuess); ?>
+      <?php if ($smart): ?>
+        <div class="sf-note"><?= $user && user_details($user) ? '✅ Your saved invitation details are filled in — changes are saved to your account.' : '✍️ Fill your real invitation details below — the card updates as you type.' ?>
+          <span class="sf-status" id="sfStatus"></span></div>
+        <?php smart_editor($content, user_side($user)); ?>
+      <?php else: content_editor($content, $styleGuess); endif; ?>
 
       <div class="ed-block">
         <div class="ed-title"><span>5</span>Quantity</div>
@@ -147,11 +154,13 @@ site_nav('shop');
   </form>
 </main>
 <script>
-window.ED = <?= json_attr(['image' => $pub['image'], 'theme' => $theme, 'draftKey' => 'wc_design_' . $id, 'preferDraft' => !isset($_POST['content'])]) ?>;
+window.ED = <?= json_attr($smart
+    ? ['image' => $pub['image'], 'theme' => $theme, 'side' => user_side($user)] + ($user ? ['saveUrl' => 'details', 'csrf' => csrf_token()] : ['draftKey' => 'wc_details'])
+    : ['image' => $pub['image'], 'theme' => $theme, 'draftKey' => 'wc_design_' . $id, 'preferDraft' => !isset($_POST['content'])]) ?>;
 window.DESIGN = <?= json_attr($pub) ?>;
 </script>
-<script src="assets/cards.js?v=2"></script>
-<script src="assets/editor.js?v=2"></script>
+<script src="assets/cards.js?v=3"></script>
+<script src="assets/<?= $smart ? 'smartform.js?v=1' : 'editor.js?v=2' ?>"></script>
 <script src="assets/viewer3d.js?v=1"></script>
 <script>
 (function () {
@@ -186,7 +195,8 @@ window.DESIGN = <?= json_attr($pub) ?>;
   calc();
   document.getElementById('orderForm').addEventListener('submit', e => {
     const c = window.EDITOR.content;
-    if (!c.bride && !c.groom) { e.preventDefault(); alert('Please enter the names for the card.'); document.querySelector('[data-c="bride"]').focus(); }
+    const miss = window.EDITOR.missing ? window.EDITOR.missing() : (!c.bride && !c.groom ? document.querySelector('[data-c="bride"]') : null);
+    if (miss) { e.preventDefault(); alert('Please fill the names and the date for the card.'); miss.scrollIntoView({ block: 'center' }); miss.focus(); }
   });
 })();
 </script>

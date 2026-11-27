@@ -222,7 +222,7 @@ site_nav('einvite');
   <?php endif; ?>
 </main>
 <script>window.ED = <?= json_attr(['theme' => $theme, 'forceTheme' => !$edit && isset($_GET['t']), 'address' => true, 'draftKey' => $edit ? '' : 'wc_einvite_new', 'preferDraft' => !$edit && !isset($_POST['content'])]) ?>;</script>
-<script src="assets/cards.js?v=2"></script>
+<script src="assets/cards.js?v=3"></script>
 <script src="assets/editor.js?v=2"></script>
 <?php if ($edit): ?>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
@@ -232,7 +232,7 @@ site_nav('einvite');
 </script>
 <?php endif; ?>
 <?php endif; ?>
-<?php if (!$edit && !$creating): ?><script src="assets/cards.js?v=2"></script><?php endif; ?>
+<?php if (!$edit && !$creating): ?><script src="assets/cards.js?v=3"></script><?php endif; ?>
 <script>
 document.querySelectorAll('[data-card]').forEach(el => WCard.render(el, JSON.parse(el.dataset.card)));
 document.querySelectorAll('[data-copy]').forEach(b => b.addEventListener('click', () => {
