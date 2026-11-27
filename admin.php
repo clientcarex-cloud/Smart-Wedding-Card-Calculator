@@ -474,7 +474,7 @@ $tabs = ['overview' => '📊 Overview', 'users' => '👥 Users', 'orders' => '�
       </div>
     </form>
   </section>
-  <script src="assets/cards.js?v=3"></script>
+  <script src="assets/cards.js?v=4"></script>
   <script>
   (function () {
     const sample = <?= json_attr(sample_content()) ?>;
@@ -550,6 +550,6 @@ $tabs = ['overview' => '📊 Overview', 'users' => '👥 Users', 'orders' => '�
   </section>
 <?php endif; ?>
 </main>
-<?php if ($tab !== 'catalog' || ($_GET['edit'] ?? null) === null): ?><script src="assets/cards.js?v=3"></script><?php endif; ?>
+<?php if ($tab !== 'catalog' || ($_GET['edit'] ?? null) === null): ?><script src="assets/cards.js?v=4"></script><?php endif; ?>
 <script>document.querySelectorAll('[data-card]').forEach(el => WCard.render(el, JSON.parse(el.dataset.card)));</script>
 <?php page_foot();

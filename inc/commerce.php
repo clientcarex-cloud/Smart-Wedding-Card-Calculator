@@ -19,6 +19,8 @@ const CARD_THEMES = [
     'lotus'    => ['Lotus Temple',   '#fff1df', '#c4501c'],
     'peacock'  => ['Peacock Teal',   '#0d5c63', '#f2c14e'],
     'pearl'    => ['Pearl Rose',     '#e8f1e6', '#8c1d3a'],
+    'noor'     => ['Noor Ivory',     '#f6efe2', '#6b4430'],
+    'gulab'    => ['Gulab Mint',     '#e3ecdb', '#8c1d3a'],
 ];
 
 /** How a printed card is made: key => [label, emoji, short help]. Drives the 3D viewer. */
@@ -194,6 +196,7 @@ function clean_inv(mixed $v): ?array
     };
     return [
         'side'         => $v['side'],
+        'lang'         => ($v['lang'] ?? '') === 'ur' ? 'ur' : 'en',
         'top'          => clip($v['top'] ?? '', 160),
         'guard_label'  => clip($v['guard_label'] ?? '', 60),
         'guardians'    => clip($v['guardians'] ?? '', 500),

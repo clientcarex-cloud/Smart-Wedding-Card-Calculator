@@ -29,6 +29,15 @@ The shop is split in two (big switch at the top of both pages):
   countdown, the programme timeline with maps & add-to-calendar, dress code / travel / stay / gifts, photos and RSVP —
   in English, اردو or हिन्दी. The editor has a full-screen preview before publishing.
 
+## ✍️ Edit right on the card (`details`)
+No form: the user taps any line of the live card and types. Dates and dinner times open a picker, the Hijri date fills
+itself (±1 day fix), Enter jumps to the next line, each line offers smart suggestions, and ↶ Undo is always there.
+Bride / groom side and **English / اردو** are one tap — switching swaps the wording that was left as suggested.
+Everything saves to the account as you type, and the same wording is shown live on every design.
+**Ready cards** (Nikah and Vidai, English and Urdu) fill the whole card in one tap. Two matching printed designs:
+**Noor Ivory** (Allah calligraphy, line roses, wildflower, ornate Valima box) and **Gulab Mint** (الله medallion,
+white roses, maroon tulip scrolls, boxed title).
+
 ## 🛍️ Card shop, free e-invites & Super Admin
 - **Card shop** (`shop.php`, open to everyone): browse designs by function / style, search, sort.
   Open a design → type names → **✨ Smart wording** writes the invitation (Islamic, Hindu, Christian, Sikh,

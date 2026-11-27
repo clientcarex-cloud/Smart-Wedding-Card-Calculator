@@ -280,6 +280,6 @@ page_head($names . ' · Wedding Invitation', 'dinv t-' . $theme . ' m-' . $tpl[2
   <footer class="dv-foot"><a href="digital">📱 Make your own digital invite</a> · <a href="shop">🖨️ Printed cards</a></footer>
 </main>
 <script>window.INV = <?= json_attr(['theme' => $theme, 'motif' => $tpl[2], 'content' => $c, 'names' => $names, 'link' => $link, 'mode' => $mode]) ?>;</script>
-<script src="assets/cards.js?v=3"></script>
+<script src="assets/cards.js?v=4"></script>
 <script src="assets/invite.js?v=2"></script>
 <?php page_foot();

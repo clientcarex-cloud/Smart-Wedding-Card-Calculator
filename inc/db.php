@@ -370,6 +370,30 @@ function migrate_schema(PDO $pdo): void
         // every design in the catalog so far is a Muslim (Nikah / Valima) card
         $pdo->exec("ALTER TABLE card_designs ADD COLUMN religion VARCHAR(20) NOT NULL DEFAULT 'muslim' AFTER category");
     }
+    seed_islamic_templates($pdo);
+}
+
+/** The Noor Ivory (Nikah) and Gulab Mint (Vidai) printed designs — added once, never re-added after an admin deletes them. */
+function seed_islamic_templates(PDO $pdo): void
+{
+    $flag = data_dir() . '/.seed-islamic-templates';
+    if (is_file($flag)) return;
+    $rows = [
+        ['Noor Ivory Nikah', 'nikah', 'islamic', 'noor', 'flat', 'foil,envelope,urdu',
+         'Ivory card in sepia ink: "Allah" calligraphy with a curved banner, line-art roses, a wildflower sprig and an ornate Valima side box. Comes in English or Urdu.',
+         34, 45, 100, '300:30,500:27,1000:24', '300 GSM ivory textured', '6 × 9.5 in', 1],
+        ['Gulab Mint Vidai', 'nikah', 'islamic', 'gulab', 'folded', 'envelope,urdu',
+         'Sage-mint card with white roses in every corner, the الله medallion, maroon tulip scrolls and a boxed ceremony title. Comes in English or Urdu.',
+         38, 50, 100, '300:34,500:31,1000:28', '300 GSM pearl matte', '6.5 × 9.5 in', 1],
+    ];
+    $chk = $pdo->prepare('SELECT COUNT(*) FROM card_designs WHERE title = ?');
+    $ins = $pdo->prepare('INSERT INTO card_designs (title, category, style, theme, format, features, description, price, mrp, min_qty, tiers, paper, size, featured, sort_order, religion)
+                          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    foreach ($rows as $i => $r) {
+        $chk->execute([$r[0]]);
+        if (!(int)$chk->fetchColumn()) $ins->execute([...$r, -6 + $i, 'muslim']);
+    }
+    @file_put_contents($flag, date('c'));
 }
 
 /** Give the starter designs a format, and add premium printed designs (runs once, with the columns above). */

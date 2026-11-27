@@ -159,9 +159,9 @@ window.ED = <?= json_attr($smart
     : ['image' => $pub['image'], 'theme' => $theme, 'draftKey' => 'wc_design_' . $id, 'preferDraft' => !isset($_POST['content'])]) ?>;
 window.DESIGN = <?= json_attr($pub) ?>;
 </script>
-<script src="assets/cards.js?v=3"></script>
-<script src="assets/<?= $smart ? 'smartform.js?v=1' : 'editor.js?v=2' ?>"></script>
-<script src="assets/viewer3d.js?v=1"></script>
+<script src="assets/cards.js?v=4"></script>
+<script src="assets/<?= $smart ? 'smartform.js?v=2' : 'editor.js?v=2' ?>"></script>
+<script src="assets/viewer3d.js?v=2"></script>
 <script>
 (function () {
   const v = WView.mount(document.getElementById('viewer3d'), Object.assign({}, window.DESIGN, { content: window.EDITOR.content, theme: window.EDITOR.theme() }));

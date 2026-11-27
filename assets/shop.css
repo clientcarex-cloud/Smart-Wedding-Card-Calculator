@@ -485,3 +485,74 @@
 @media (max-width: 640px) { .my-details { flex-wrap: wrap; } .md-act { width: 100%; } .md-act .btn { width: 100%; } }
 .rel-filters small { opacity: .7; font-weight: 500; margin-left: 2px; }
 .chip-soon { opacity: .5; cursor: default; border-style: dashed; }
+
+/* ---------- live card editor (details page): tap a line on the card and type ---------- */
+.lc { max-width: 1240px; margin: 0 auto; padding: 14px 16px 120px; }
+.lc-head h1 { margin: 0 0 4px; color: var(--maroon); font-size: 1.5rem; }
+.lc-head p { margin: 0 0 14px; max-width: 760px; }
+.lc-grid { display: grid; grid-template-columns: minmax(0, 560px) minmax(0, 1fr); gap: 26px; align-items: start; }
+.lc-main { display: grid; gap: 12px; min-width: 0; }
+.lc-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.lc-seg { display: inline-flex; background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 3px; }
+.lc-seg button, .lc-togs button { border: 0; background: transparent; font: inherit; font-size: .84rem; padding: 7px 12px; border-radius: 999px; cursor: pointer; color: var(--muted); }
+.lc-seg button[aria-pressed="true"] { background: var(--maroon); color: #fff; }
+.lc-seg [lang="ur"] { font-family: 'Noto Nastaliq Urdu', serif; line-height: 1; }
+.lc-togs { display: flex; flex-wrap: wrap; gap: 6px; }
+.lc-togs button { background: #fff; border: 1px solid var(--line); }
+.lc-togs button[aria-pressed="true"] { background: #fff4d6; border-color: #e6c46a; color: #6b4a00; font-weight: 600; }
+.lc-wrap { position: relative; }
+.lc-stage { max-width: 560px; }
+.lc-tip { font-size: .8rem; margin: 0; text-align: center; }
+.lc-bubble {
+  position: absolute; z-index: 30; width: min(380px, 92vw); background: #fff; border-radius: 16px; padding: 12px;
+  box-shadow: 0 18px 50px -12px rgba(60,20,30,.45), 0 0 0 1px rgba(122,31,61,.12); display: grid; gap: 9px; animation: lcIn .16s ease;
+}
+@keyframes lcIn { from { opacity: 0; transform: translateY(-4px); } }
+.lc-b-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.lc-b-head b { color: var(--maroon); font-size: .88rem; }
+.lc-b-head span { display: flex; gap: 4px; }
+.lc-nav, .lc-done { border: 1px solid var(--line); background: #fff; border-radius: 10px; padding: 5px 10px; font: inherit; font-size: .82rem; cursor: pointer; }
+.lc-done { background: var(--maroon); color: #fff; border-color: var(--maroon); font-weight: 600; }
+.lc-in { width: 100%; border: 1.5px solid var(--line); border-radius: 12px; padding: 10px 12px; font: inherit; font-size: 1rem; background: #fffdfc; color: var(--ink); outline: 0; }
+.lc-in:focus { border-color: var(--maroon-2); }
+.lc-in[dir="rtl"] { font-family: 'Noto Nastaliq Urdu', serif; line-height: 2; }
+textarea.lc-in { resize: vertical; min-height: 64px; }
+.lc-mirror { display: none; }   /* on a computer you type on the card itself */
+.lc-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.lc-chips button { border: 1px solid #ecd2da; background: #fff7f9; color: var(--maroon); border-radius: 999px; padding: 6px 10px; font: inherit; font-size: .8rem; cursor: pointer; text-align: start; }
+.lc-chips button:hover { background: #fde8ee; }
+.lc-chips[dir="rtl"] button { font-family: 'Noto Nastaliq Urdu', serif; line-height: 1.8; padding: 2px 10px; }
+.lc-hint { color: var(--muted); font-size: .76rem; }
+.lc-side { display: grid; gap: 16px; position: sticky; top: 76px; }
+.lc-box { background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: 14px; display: grid; gap: 10px; }
+.lc-sub { font-weight: 700; color: var(--maroon); font-size: .92rem; }
+.lc-sub small { font-weight: 400; color: var(--muted); }
+.lc-tpl-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.lc-tpl-card, .lc-design { border: 2px solid transparent; background: #faf6f2; border-radius: 14px; padding: 6px; cursor: pointer; display: grid; gap: 3px; font: inherit; text-align: center; transition: transform .15s, border-color .15s; }
+.lc-tpl-card:hover, .lc-design:hover { transform: translateY(-2px); border-color: #e6c46a; }
+.lc-tpl-card b { font-size: .8rem; color: var(--maroon); }
+.lc-tpl-card b[lang="ur"] { font-family: 'Noto Nastaliq Urdu', serif; font-weight: 600; line-height: 1.6; }
+.lc-tpl-card small, .lc-design small { font-size: .68rem; color: var(--muted); line-height: 1.15; }
+.lc-mini { pointer-events: none; }
+.lc-mini .wc { box-shadow: 0 6px 14px -8px rgba(0,0,0,.4); border-radius: 4px; }
+.lc-strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 10px; max-height: 560px; overflow-y: auto; padding: 2px; }
+.lc-design.on { border-color: var(--maroon); background: #fff0f4; }
+.lc-status { font-size: .86rem; color: var(--muted); }
+.lc-status.ok { color: var(--ok); font-weight: 600; }
+.lc-status.err { color: var(--err); font-weight: 600; }
+.lc-bar .ob-total { text-align: left; margin-right: auto; margin-left: 4px; }
+
+@media (max-width: 980px) {
+  .lc-grid { grid-template-columns: 1fr; }
+  .lc-side { position: static; }
+  .lc-stage { max-width: 520px; }
+  .lc-strip { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: 96px; overflow-x: auto; max-height: none; }
+}
+@media (max-width: 760px) {
+  /* phones: the bubble is a bottom sheet with a big text box (card text is small), still updating the card live */
+  .lc-bubble { position: fixed; left: 0 !important; right: 0; bottom: 0; top: auto !important; width: auto; border-radius: 20px 20px 0 0; padding: 14px 14px max(14px, env(safe-area-inset-bottom)); z-index: 90; }
+  .lc-mirror { display: block; }
+  .lc-tpl-row { grid-template-columns: repeat(4, 120px); overflow-x: auto; }
+  .lc-tools { justify-content: center; }
+  .lc-togs button, .lc-seg button { padding: 7px 10px; font-size: .8rem; }
+}

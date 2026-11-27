@@ -23,20 +23,35 @@
     return `${h}:${String(m).padStart(2, '0')} ${ap}`;
   }
 
-  /* ---------- Muslim invitation helpers (dates, Hijri, times) ---------- */
+  /* ---------- Muslim invitation helpers (dates, Hijri, times) — English & Urdu ---------- */
   const MON3 = ['Jan.', 'Feb.', 'Mar.', 'Apr.', 'May', 'Jun.', 'Jul.', 'Aug.', 'Sep.', 'Oct.', 'Nov.', 'Dec.'];
   const HMONTHS = ['Muharram-ul-Haram', 'Safar-ul-Muzaffar', 'Rabi-ul-Awwal', 'Rabi-us-Sani', 'Jamadi-ul-Awwal', 'Jamadi-us-Sani',
     'Rajab-ul-Murajjab', 'Shaban-ul-Muazzam', 'Ramzan-ul-Mubarak', 'Shawwal-ul-Mukarram', 'Zil-Qadah', 'Zil-Hijjah'];
+  const UR_DIG = '۰۱۲۳۴۵۶۷۸۹';
+  const urd = s => String(s).replace(/\d/g, d => UR_DIG[d]);
+  const UR_MONTHS = ['جنوری', 'فروری', 'مارچ', 'اپریل', 'مئی', 'جون', 'جولائی', 'اگست', 'ستمبر', 'اکتوبر', 'نومبر', 'دسمبر'];
+  const UR_DAYS = ['اتوار', 'پیر', 'منگل', 'بدھ', 'جمعرات', 'جمعہ', 'ہفتہ'];
+  const UR_HMONTHS = ['محرم الحرام', 'صفر المظفر', 'ربیع الاول', 'ربیع الثانی', 'جمادی الاول', 'جمادی الثانی',
+    'رجب المرجب', 'شعبان المعظم', 'رمضان المبارک', 'شوال المکرم', 'ذیقعدہ', 'ذی الحجہ'];
+  /** Fixed words printed on the card, per language. */
+  const LBL = {
+    en: { nikah: 'Nikah', valima: 'Valima', at: 'At', dinner: 'Dinner', venue: 'Venue', on: 'On', with: 'with', son: 'S/o', dau: 'D/o', insha: 'IN SHA ALLAH', bride: 'Bride', groom: 'Groom' },
+    ur: { nikah: 'نکاح', valima: 'ولیمہ', at: 'بمقام', dinner: 'طعام', venue: 'مقام', on: 'بروز', with: 'ہمراہ', son: 'فرزند', dau: 'دختر', insha: 'ان شاء اللہ', bride: 'دلہن', groom: 'دولہا' },
+  };
   const ord = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
   function ymd(d) { if (!/^\d{4}-\d{2}-\d{2}$/.test(d || '')) return null; const [y, m, day] = d.split('-').map(Number); return new Date(y, m - 1, day, 12); }
-  /** "Saturday", "26th December 2026", "26th Dec. 2026" */
-  function dparts(d) {
+  /** "Saturday", "26th December 2026", "26th Dec. 2026", "26", "Dec. 2026" (Urdu: بروز ہفتہ ۲۶ دسمبر ۲۰۲۶ء) */
+  function dparts(d, lang) {
     const dt = ymd(d); if (!dt) return null;
-    const day = ord(dt.getDate());
-    return { wd: DAYS[dt.getDay()], long: `${day} ${MONTHS[dt.getMonth()]} ${dt.getFullYear()}`, short: `${day} ${MON3[dt.getMonth()]} ${dt.getFullYear()}` };
+    const n = dt.getDate(), m = dt.getMonth(), y = dt.getFullYear(), dd = String(n).padStart(2, '0');
+    if (lang === 'ur') {
+      const long = `${urd(n)} ${UR_MONTHS[m]} ${urd(y)}ء`;
+      return { wd: UR_DAYS[dt.getDay()], long, short: long, dd: urd(dd), my: `${UR_MONTHS[m]} ${urd(y)}ء` };
+    }
+    return { wd: DAYS[dt.getDay()], long: `${ord(n)} ${MONTHS[m]} ${y}`, short: `${ord(n)} ${MON3[m]} ${y}`, dd, my: `${MON3[m]} ${y}` };
   }
   /** Hijri date for a Gregorian date. off = days to shift (India / Pakistan moon sighting is usually 1 day after Saudi). */
-  function hijri(d, off) {
+  function hijri(d, off, lang) {
     const dt = ymd(d); if (!dt) return '';
     dt.setDate(dt.getDate() + (off | 0));
     let parts = null;
@@ -46,71 +61,165 @@
     if (!parts) return '';
     const g = t => parseInt((parts.find(p => p.type === t) || {}).value, 10);
     const day = g('day'), mon = g('month'), yr = g('year') || g('relatedYear');
-    return day && mon ? `${ord(day)} ${HMONTHS[mon - 1]} ${yr} Hijri` : '';
+    if (!day || !mon) return '';
+    return lang === 'ur' ? `${urd(day)} ${UR_HMONTHS[mon - 1]} ${urd(yr)}ھ` : `${ord(day)} ${HMONTHS[mon - 1]} ${yr} Hijri`;
   }
-  /** "21:00" → "9:00 p.m." (short: "9 pm") */
-  function t12(t, short) {
+  /** "21:00" → "9:00 p.m." (short: "9 pm"; Urdu: "رات ۹ بجے") */
+  function t12(t, short, lang) {
     if (!/^\d{2}:\d{2}$/.test(t || '')) return '';
     let [h, m] = t.split(':').map(Number);
+    if (lang === 'ur') {
+      const part = h < 4 || h >= 20 ? 'رات' : h < 12 ? 'صبح' : h < 16 ? 'دوپہر' : 'شام';
+      h = h % 12 || 12;
+      return `${part} ${urd(h)}${m ? ':' + urd(String(m).padStart(2, '0')) : ''} بجے`;
+    }
     const ap = h >= 12 ? 'p.m.' : 'a.m.'; h = h % 12 || 12;
     return short ? `${h}${m ? ':' + String(m).padStart(2, '0') : ''} ${ap.replace(/\./g, '')}` : `${h}:${String(m).padStart(2, '0')} ${ap}`;
   }
-  const noRel = s => String(s || '').replace(/^\s*(s\s*\/\s*o|d\s*\/\s*o|son of|daughter of)[.:\s]*/i, '').trim();
+  const noRel = s => String(s || '').replace(/^\s*(s\s*\/\s*o|d\s*\/\s*o|son of|daughter of|فرزند|دختر|ولد|بنت)[.:\s]*/i, '').trim();
 
-  /** Inside of a Muslim card: bride side → Nikah is the main function (Valima in the side box); groom side → the other way round. */
-  function musHTML(c, orn) {
-    const v = c.inv, isB = v.side === 'bride';
-    const own = (isB ? v.nikah : v.valima) || {}, oth = (isB ? v.valima : v.nikah) || {};
-    const kid = isB ? { n: v.bride, q: v.bride_q } : { n: v.groom, q: v.groom_q };
-    const mate = isB ? { n: v.groom, q: v.groom_q, p: v.groom_parent, r: 'S/o' } : { n: v.bride, q: v.bride_q, p: v.bride_parent, r: 'D/o' };
-    const dOwn = dparts(own.date), dOth = dparts(oth.date);
-    const line = (lbl, val) => val ? `<b>${lbl}</b> ${esc(val)}` : '';
+  /* ---------- design art for the Islamic templates (inline SVG, coloured by currentColor) ---------- */
+  function fan(cx, cy, r, n, a0, a1) {   // little dandelion / wildflower head
+    let s = '';
+    for (let i = 0; i < n; i++) {
+      const a = (a0 + (a1 - a0) * i / (n - 1)) * Math.PI / 180, x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
+      s += `<path d="M${cx} ${cy}L${x.toFixed(1)} ${y.toFixed(1)}"/><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="1.4" fill="currentColor"/>`;
+    }
+    return s;
+  }
+  function bloom(cx, cy, r) {           // five-petal line flower
+    let s = '';
+    for (let i = 0; i < 5; i++) s += `<ellipse cx="${cx}" cy="${cy - r}" rx="${(r * .55).toFixed(1)}" ry="${r}" transform="rotate(${i * 72} ${cx} ${cy})"/>`;
+    return s + `<circle cx="${cx}" cy="${cy}" r="${(r * .35).toFixed(1)}" fill="currentColor"/>`;
+  }
+  const ART = {
+    /** Teardrop medallion with "الله" (Gulab Mint) */
+    allah: '<svg viewBox="0 0 64 84" aria-hidden="true"><circle cx="32" cy="4" r="2.6" fill="currentColor"/><path d="M32 8C36 18 56 30 56 52A24 24 0 0 1 8 52C8 30 28 18 32 8Z" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M32 16C35 24 49 34 49 52A17 17 0 0 1 15 52C15 34 29 24 32 16Z" fill="none" stroke="currentColor" stroke-width="1"/><text x="32" y="60" text-anchor="middle" font-family="Amiri, \'Noto Naskh Arabic\', serif" font-size="21" font-weight="700" fill="currentColor">الله</text></svg>',
+    /** Double rule with end dots under the Bismillah row */
+    rule: '<svg viewBox="0 0 300 10" preserveAspectRatio="none" aria-hidden="true"><circle cx="5" cy="5" r="4" fill="currentColor"/><circle cx="295" cy="5" r="4" fill="currentColor"/><path d="M9 3.5h282M9 6.8h282" stroke="currentColor" stroke-width="1"/></svg>',
+    /** Maroon tulip scroll for both sides of the title (Gulab Mint) */
+    tulip: '<svg viewBox="0 0 80 200" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-linecap="round"><path d="M42 196C18 172 62 150 40 122C24 100 54 82 40 52" stroke-width="3.4"/><path d="M38 118C12 118 8 92 24 90C34 89 36 101 28 103" stroke-width="2.6"/><path d="M45 160C70 160 76 134 60 131C50 129 48 141 56 142" stroke-width="2.6"/><path d="M40 84C58 80 66 64 60 56" stroke-width="2.2"/></g><g fill="currentColor"><path d="M40 22C29 28 27 46 40 54C53 46 51 28 40 22Z"/><path d="M40 54C27 52 21 40 24 30C30 38 35 45 40 54Z"/><path d="M40 54C53 52 59 40 56 30C50 38 45 45 40 54Z"/><path d="M60 56C50 52 50 40 56 34C60 40 63 47 60 56Z"/><path d="M24 90C14 86 12 74 18 68C23 74 26 82 24 90Z"/><path d="M60 131C70 124 72 112 66 106C60 112 58 122 60 131Z"/><path d="M40 140C22 140 14 128 16 120C26 124 36 130 40 140Z"/><path d="M44 178C62 176 70 166 68 158C58 160 48 168 44 178Z"/><path d="M38 72C26 70 20 62 22 56C30 58 36 64 38 72Z"/></g></svg>',
+    /** Scroll bracket beside the boxed title (Gulab Mint) */
+    bracket: '<svg viewBox="0 0 60 20" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M2 10h22"/><path d="M24 10c4-7 12-7 12 0s-8 7-8 1"/><path d="M36 10c3-5 9-6 12-2"/><path d="M36 10c3 5 9 6 12 2"/></g><path d="M50 10l5-4 5 4-5 4z" fill="currentColor"/></svg>',
+    /** Flower knot on the title rule (Noor Ivory) */
+    knot: '<svg viewBox="0 0 30 20" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.1">' + bloom(15, 10, 4.5) + '</g></svg>',
+    /** Line-art wildflower sprig (Noor Ivory) */
+    sprig: '<svg viewBox="0 0 70 140" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M34 138C34 110 32 76 36 26"/><path d="M34 98C22 88 16 76 14 62"/><path d="M35 76C44 66 50 58 52 46"/><path d="M34 114C44 108 52 104 56 94"/>' + fan(36, 24, 13, 9, -160, -20) + fan(14, 60, 8, 6, -170, -40) + bloom(52, 42, 4) + bloom(57, 90, 3.4) + '</g><g fill="currentColor"><path d="M34 120C24 118 18 110 18 104C26 106 32 112 34 120Z"/><path d="M35 86C44 82 48 74 48 68C42 72 36 78 35 86Z"/></g></svg>',
+    /** Vintage crest above the side box (Noor Ivory) */
+    crest: '<svg viewBox="0 0 120 34" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M60 32C52 22 36 16 24 22C14 27 18 38 28 33C34 30 30 23 24 26"/><path d="M60 32C68 22 84 16 96 22C106 27 102 38 92 33C86 30 90 23 96 26"/><path d="M4 32h112"/></g><g fill="currentColor"><path d="M60 2C54 10 54 20 60 28C66 20 66 10 60 2Z"/><circle cx="46" cy="16" r="2.2"/><circle cx="74" cy="16" r="2.2"/></g></svg>',
+    /** Curved banner line under "The most beneficent and merciful" (Noor Ivory) */
+    ribbon: '<svg viewBox="0 0 220 26" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.2"><path d="M14 22Q110 -2 206 22"/><path d="M14 22l-10 2 6-6M206 22l10 2-6-6"/></g></svg>',
+  };
+
+  /** Inside of a Muslim card: bride side → Nikah is the main function (Valima in the side box); groom side → the other way round.
+   *  ed (edit mode) = { all } → every line becomes a tap-to-type span; empty lines show a hint (all: also the optional ones). */
+  function musHTML(c, orn, t, ed) {
+    const v = c.inv, isB = v.side === 'bride', lang = v.lang === 'ur' ? 'ur' : 'en', T = LBL[lang];
+    const ownK = isB ? 'nikah' : 'valima', othK = isB ? 'valima' : 'nikah';
+    const own = v[ownK] || {}, oth = v[othK] || {};
+    const kidK = isB ? 'bride' : 'groom', mateK = isB ? 'groom' : 'bride';
+    const dOwn = dparts(own.date, lang), dOth = dparts(oth.date, lang);
+    const ur = lang === 'ur';
+    const val = p => { const x = p.split('.').reduce((o, k) => (o == null ? '' : o[k]), v); return x == null ? '' : String(x); };
+    const has = p => val(p).trim() !== '';
+    const need = p => has(p) || !!ed;               // essential line: shown with a hint while editing
+    const opt = p => has(p) || !!(ed && ed.all);     // optional line: hint only with "More lines"
+    /** text of a field; in edit mode a contenteditable span */
+    const F = (p, hint, disp) => {
+      const s = disp ? disp(val(p)) : val(p);
+      return ed ? `<span class="we" data-e="${p}" data-ph="${esc(hint)}" contenteditable="true" spellcheck="false">${esc(s)}</span>` : nl(s);
+    };
+    /** date / time: opens a picker */
+    const P = (p, kind, text, hint) => ed
+      ? `<span class="we we-pick" data-e="${p}" data-pick="${kind}" tabindex="0" role="button" data-ph="${esc(hint)}">${text}</span>` : text;
+
+    /* top (Bismillah) — one span per line */
+    const tl = (v.top || '').split('\n');
+    const topLines = (ed && !has('top') ? [''] : (has('top') ? tl : [])).map((s, i) => ed
+      ? `<span class="we wcm-tl" data-e="top" data-line="${i}" data-ph="${ur ? 'بسم اللہ…' : 'In the name of Allah…'}" contenteditable="true" spellcheck="false">${esc(s)}</span>`
+      : `<span class="wcm-tl">${esc(s)}</span>`);
+    let top = '';
+    if (t === 'gulab') {
+      top = `<div class="wcm-top wcm-top-allah"><div class="wcm-tl-a">${topLines.slice(0, 1).join('')}</div><i class="wcm-allah">${ART.allah}</i><div class="wcm-tl-b">${topLines.slice(1).join('')}</div></div><i class="wcm-rule">${ART.rule}</i>`;
+    } else if (topLines.length) {
+      top = `<div class="wcm-top">${topLines.join('')}</div>${t === 'noor' ? `<i class="wcm-ribbon">${ART.ribbon}</i>` : ''}`;
+    }
 
     let box = '';
-    if (v.box && (oth.date || oth.venue || oth.time || oth.dinner)) {
-      box = `<div class="wcm-box"><b class="wcm-box-t">${isB ? 'Valima' : 'Nikah'}</b>
-        ${dOth ? `<span>On ${dOth.wd}</span><span>${esc(dOth.short)}</span>` : ''}
-        ${isB ? (oth.dinner ? `<span>Dinner : ${t12(oth.dinner, true)}</span>` : '') : (oth.time ? `<span>${esc(oth.time)}</span>` : '')}
-        ${oth.venue ? `<span>${isB ? 'Venue' : 'At'} :</span><span class="wcm-box-v">${esc(oth.venue)}</span>` : ''}
-        ${oth.address ? `<small>${nl(oth.address)}</small>` : ''}</div>`;
+    if (v.box && (ed || oth.date || oth.venue || oth.time || oth.dinner)) {
+      const bDate = dOth ? `<span>${T.on} ${dOth.wd}</span><span>${esc(dOth.short)}</span>` : '';
+      box = `<div class="wcm-box">${t === 'noor' ? `<i class="wcm-crest">${ART.crest}</i>` : ''}<b class="wcm-box-t">${T[othK]}</b>
+        ${dOth || ed ? P(othK + '.date', 'date', bDate, ur ? 'تاریخ' : '📅 Date') : ''}
+        ${isB ? (oth.dinner || ed ? `<span>${T.dinner} : ${P(othK + '.dinner', 'time', oth.dinner ? t12(oth.dinner, true, lang) : '', ur ? 'وقت' : 'time')}</span>` : '')
+              : (opt(othK + '.time') ? `<span>${F(othK + '.time', ur ? 'بعد نمازِ…' : 'After Namaz-e-…')}</span>` : '')}
+        ${need(othK + '.venue') ? `<span>${T[isB ? 'venue' : 'at']} :</span><span class="wcm-box-v">${F(othK + '.venue', ur ? 'مقام' : 'Venue')}</span>` : ''}
+        ${opt(othK + '.address') ? `<small>${F(othK + '.address', ur ? 'پتہ' : 'Address')}</small>` : ''}</div>`;
     }
+
     let main = '';
+    const venueLine = (p, hint) => `<div class="wcm-venue"><span class="wcm-vl">${T.venue} :</span> <span class="wcm-vn">${F(p, hint)}</span></div>`;
+    const dinnerLine = p => `<div class="wcm-dinner">${T.dinner} : ${P(p, 'time', val(p) ? t12(val(p), false, lang) : '', ur ? 'وقت' : 'Dinner time')}</div>`;
     if (isB) {
-      if (own.time || own.venue) main += `<div class="wcm-row">${own.time ? `<b>Nikah :</b> ${esc(own.time)}` : '<b>Nikah</b>'}${own.venue ? ` &nbsp; <b>At :</b> ${esc(own.venue)}` : ''}</div>`;
-      if (own.address) main += `<div class="wcm-row wcm-sm">${nl(own.address)}</div>`;
-      if (own.dinner) main += `<div class="wcm-dinner">Dinner : ${t12(own.dinner)}</div>`;
-      if (own.dvenue) main += `<div class="wcm-venue">Venue : ${esc(own.dvenue)}</div>`;
-      if (own.daddress) main += `<div class="wcm-row wcm-sm">${nl(own.daddress)}</div>`;
+      const nt = opt('nikah.time'), nv = opt('nikah.venue');
+      if (nt || nv) main += `<div class="wcm-row">${nt ? `<b>${T.nikah} :</b> ${F('nikah.time', ur ? 'بعد نمازِ ظہر' : 'After Namaz-e-Zohar')}` : `<b>${T.nikah}</b>`}${nv ? ` &nbsp; <b>${T.at} :</b> ${F('nikah.venue', ur ? 'مسجد' : 'Masjid')}` : ''}</div>`;
+      if (opt('nikah.address')) main += `<div class="wcm-row wcm-sm">${F('nikah.address', ur ? 'مسجد کا پتہ' : 'Masjid address')}</div>`;
+      if (need('nikah.dinner')) main += dinnerLine('nikah.dinner');
+      if (need('nikah.dvenue')) main += venueLine('nikah.dvenue', ur ? 'فنکشن ہال' : 'Function hall');
+      if (opt('nikah.daddress')) main += `<div class="wcm-row wcm-sm">${F('nikah.daddress', ur ? 'ہال کا پتہ' : 'Hall address')}</div>`;
     } else {
-      if (own.time) main += `<div class="wcm-row">${esc(own.time)}</div>`;
-      if (own.dinner) main += `<div class="wcm-dinner">Dinner : ${t12(own.dinner)}</div>`;
-      if (own.venue) main += `<div class="wcm-venue">Venue : ${esc(own.venue)}</div>`;
-      if (own.address) main += `<div class="wcm-row wcm-sm">${nl(own.address)}</div>`;
+      if (opt('valima.time')) main += `<div class="wcm-row">${F('valima.time', ur ? 'وقت' : 'Time / note')}</div>`;
+      if (need('valima.dinner')) main += dinnerLine('valima.dinner');
+      if (need('valima.venue')) main += venueLine('valima.venue', ur ? 'فنکشن ہال' : 'Function hall');
+      if (opt('valima.address')) main += `<div class="wcm-row wcm-sm">${F('valima.address', ur ? 'پتہ' : 'Hall address')}</div>`;
     }
-    const nm = (n, q, fallback) => `<div class="wcm-nm"><span class="wc-n">${esc(n || fallback)}</span>${q ? `<span class="wcm-q">${esc(q)}</span>` : ''}</div>`;
-    return `<div class="wcm${box ? ' wcm-has-box' : ''}">
-      ${v.top ? `<div class="wcm-top">${nl(v.top)}</div>` : ''}
-      ${v.guardians ? `<div class="wcm-guard">${v.guard_label ? `<small>${esc(v.guard_label)}</small>` : ''}${nl(v.guardians)}</div>` : ''}
-      ${v.hosts ? `<div class="wcm-hosts">${esc(v.hosts)}</div>` : ''}
-      ${v.invite ? `<div class="wcm-invite">${nl(v.invite)}</div>` : ''}
-      ${v.title ? `<div class="wcm-title"><i></i><span>${esc(v.title)}</span><i></i></div>` : ''}
-      ${v.relation ? `<div class="wcm-rel">${esc(v.relation)}</div>` : ''}
+
+    const nm = (k, fallback) => `<div class="wcm-nm"><span class="wc-n">${ed ? F(k, fallback) : esc(v[k] || fallback)}</span>${opt(k + '_q') ? `<span class="wcm-q">${F(k + '_q', ur ? 'تعلیم' : '+ degree')}</span>` : ''}</div>`;
+    const deco = (side) => t === 'gulab' ? ART.bracket : t === 'noor' ? ART.knot : '';
+    const dateHTML = !dOwn ? '' : t === 'gulab'
+      ? `<span class="wcm-dw">${T.on} ${dOwn.wd}</span><b class="wcm-dd">${dOwn.dd}</b><span class="wcm-dw">${dOwn.my}</span>`
+      : `${T.on} ${dOwn.wd} ${esc(dOwn.long)}`;
+    const mateRel = isB ? T.son : T.dau;
+    return `<div class="wcm${box ? ' wcm-has-box' : ''}"${ur ? ' dir="rtl" lang="ur"' : ''}>
+      ${top}
+      ${opt('guardians') ? `<div class="wcm-guard">${opt('guard_label') || has('guardians') ? `<small>${F('guard_label', ur ? 'زیرِ سرپرستی :' : 'Under the Guardianship of :')}</small>` : ''}${F('guardians', ur ? 'بزرگوں کے نام' : 'Elders / guardians')}</div>` : ''}
+      ${need('hosts') ? `<div class="wcm-hosts">${F('hosts', ur ? 'والدین کے نام' : "Parents' names")}</div>` : ''}
+      ${need('invite') ? `<div class="wcm-invite">${F('invite', ur ? 'دعوت کی سطر' : 'Invitation line')}</div>` : ''}
+      ${need('title') ? `<div class="wcm-title"><i>${deco()}</i><span>${F('title', ur ? 'تقریب' : 'Ceremony')}</span><i>${deco()}</i></div>` : ''}
+      ${need('relation') ? `<div class="wcm-rel">${F('relation', ur ? 'رشتہ' : 'of our daughter')}</div>` : ''}
       <div class="wcm-mid">${box}
         <div class="wcm-couple">
-          ${nm(kid.n, kid.q, isB ? 'Bride' : 'Groom')}
-          <i class="wcm-with">with</i>
-          ${nm(mate.n, mate.q, isB ? 'Groom' : 'Bride')}
-          ${mate.p ? `<div class="wcm-par">${mate.r} ${esc(noRel(mate.p))}</div>` : ''}
+          ${nm(kidK, ed ? (ur ? 'نام' : (isB ? "Bride's name" : "Groom's name")) : T[kidK])}
+          <i class="wcm-with">${T.with}</i>
+          ${nm(mateK, ed ? (ur ? 'نام' : (isB ? "Groom's name" : "Bride's name")) : T[mateK])}
+          ${need(mateK + '_parent') ? `<div class="wcm-par">${mateRel} ${F(mateK + '_parent', ur ? 'والد کا نام' : "Father's name", noRel)}</div>` : ''}
         </div>
       </div>
-      ${v.insha ? '<div class="wcm-insha"><i></i>IN SHA ALLAH<i></i></div>' : ''}
-      ${dOwn ? `<div class="wcm-date">On ${dOwn.wd} ${esc(dOwn.long)}</div>` : ''}
-      ${own.hijri ? `<div class="wcm-hijri">(${esc(own.hijri)})</div>` : ''}
+      ${v.insha ? `<div class="wcm-insha"><i></i>${T.insha}<i></i></div>` : ''}
+      ${dOwn || ed ? `<div class="wcm-date${t === 'gulab' ? ' wcm-date-big' : ''}">${P(ownK + '.date', 'date', dateHTML, ur ? '📅 تاریخ منتخب کریں' : '📅 Tap to pick the date')}</div>` : ''}
+      ${need(ownK + '.hijri') ? `<div class="wcm-hijri">(${F(ownK + '.hijri', ur ? 'ہجری تاریخ' : 'Hijri date')})</div>` : ''}
       ${main}
       <div class="wc-orn wcm-orn">${orn}</div>
-      ${v.closing ? `<div class="wcm-closing">${esc(v.closing)}</div>` : ''}
-      ${v.rsvp ? `<div class="wcm-rsvp">${esc(v.rsvp)}</div>` : ''}
+      ${need('closing') ? `<div class="wcm-closing">${F('closing', ur ? 'منجانب…' : 'With best compliments from…')}</div>` : ''}
+      ${opt('rsvp') ? `<div class="wcm-rsvp">${F('rsvp', ur ? 'رابطہ' : 'Contact / RSVP')}</div>` : ''}
     </div>`;
+  }
+
+  /** Flat card fields (names, events, wording) from the structured Muslim details — used by orders, e-invites and the 3D viewer. */
+  function invContent(inv, base) {
+    const b = inv.side === 'bride', lang = inv.lang === 'ur' ? 'ur' : 'en', T = LBL[lang];
+    const ev = (name, f) => ({ name, date: f.date, time: f.dinner, venue: f.venue || f.dvenue, address: f.address || f.daddress });
+    const evs = [];
+    if (inv.nikah.date || inv.nikah.venue || inv.nikah.dvenue) evs.push(ev(T.nikah, inv.nikah));
+    if (inv.valima.date || inv.valima.venue) evs.push(ev(T.valima, inv.valima));
+    if (!b) evs.reverse();
+    return Object.assign(base || {}, {
+      inv: JSON.parse(JSON.stringify(inv)),
+      headline: inv.top, hosts: inv.hosts, intro: [inv.invite, inv.title, inv.relation].filter(Boolean).join(' '),
+      bride: inv.bride, groom: inv.groom,
+      bride_family: inv.bride_parent ? T.dau + ' ' + noRel(inv.bride_parent) : '',
+      groom_family: inv.groom_parent ? T.son + ' ' + noRel(inv.groom_parent) : '',
+      blessing: (inv.guardians || '').replace(/\n+/g, ' '), message: '', events: evs, closing: inv.closing, rsvp: inv.rsvp,
+    });
   }
 
   /* ---------- ornaments (inline SVG, coloured by the theme's accent) ---------- */
@@ -122,7 +231,7 @@
     feather: '<svg viewBox="0 0 200 50" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.3"><ellipse cx="100" cy="22" rx="10" ry="14"/><ellipse cx="100" cy="22" rx="5" ry="7" fill="currentColor"/><path d="M100 36v12M20 30c30-10 50-10 68-6M180 30c-30-10-50-10-68-6"/></g></svg>',
     line: '<svg viewBox="0 0 200 12" aria-hidden="true"><path d="M20 6h70M110 6h70" stroke="currentColor" stroke-width="1"/><rect x="96" y="2" width="8" height="8" transform="rotate(45 100 6)" fill="currentColor"/></svg>',
   };
-  const THEME_ORN = { royal: 'flourish', blush: 'floral', emerald: 'arch', marigold: 'floral', midnight: 'line', ivory: 'line', lotus: 'lotus', peacock: 'feather', pearl: 'flourish' };
+  const THEME_ORN = { royal: 'flourish', blush: 'floral', emerald: 'arch', marigold: 'floral', midnight: 'line', ivory: 'line', lotus: 'lotus', peacock: 'feather', pearl: 'flourish', noor: 'flourish', gulab: 'line' };
 
   /* ---------- white rose clusters (SVG), used by the Pearl theme, the 3D print viewer and digital invites ---------- */
   let uid = 0;
@@ -177,13 +286,21 @@
       : `<div class="wc-names"><span class="wc-n">Your Names</span></div>`;
     const fam = (c.bride_family || c.groom_family)
       ? `<div class="wc-fam">${c.bride_family ? `<span>${nl(c.bride_family)}</span>` : ''}${c.bride_family && c.groom_family ? '<i>with</i>' : ''}${c.groom_family ? `<span>${nl(c.groom_family)}</span>` : ''}</div>` : '';
-    const corners = t === 'pearl' ? ['tl', 'tr', 'bl', 'br'].map((k, i) => `<img class="wc-rose wc-rose-${k}" alt="" src="${rosesURL({ corner: k, seed: 3 + i * 11, count: k[0] === 't' ? 5 : 4 })}">`).join('') : '';
+    const rose = (k, i, o) => `<img class="wc-rose wc-rose-${k}" alt="" src="${rosesURL(Object.assign({ corner: k, seed: 3 + i * 11, count: k[0] === 't' ? 5 : 4 }, o))}">`;
+    let corners = '';
+    if (t === 'pearl') corners = ['tl', 'tr', 'bl', 'br'].map((k, i) => rose(k, i)).join('');
+    else if (t === 'gulab') corners = ['tl', 'tr', 'bl', 'br'].map((k, i) => rose(k, i, { petal: '#ffffff', petal2: '#dde6d2', line: '#a99c72', leaf: '#c9d6b8', sw: .8, count: k[0] === 't' ? 4 : 3 })).join('')
+      + `<i class="wc-tulip wc-tulip-l">${ART.tulip}</i><i class="wc-tulip wc-tulip-r">${ART.tulip}</i>`;
+    else if (t === 'noor') corners = rose('tr', 2, { petal: '#fbf8f1', petal2: '#eadfcb', line: '#7a5a42', leaf: '#ece2d0', sw: 1, count: 3 })
+      + rose('bl', 5, { petal: '#fbf8f1', petal2: '#efe6d6', line: '#8b6a50', leaf: '#efe7d8', sw: .8, count: 2 })
+      + `<i class="wc-sprig">${ART.sprig}</i>`;
     const mus = c.inv && c.inv.side;
-    return `<div class="wc wc-${esc(t)}${data.image ? ' wc-has-img' : ''}${evs.length > 3 ? ' wc-many' : ''}${mus ? ' wc-mus' : ''}"${img}>
+    const ed = mus && data.edit ? data.edit : null;
+    return `<div class="wc wc-${esc(t)}${data.image ? ' wc-has-img' : ''}${evs.length > 3 ? ' wc-many' : ''}${mus ? ' wc-mus' : ''}${mus && c.inv.lang === 'ur' ? ' wc-ur' : ''}${ed ? ' wc-edit' : ''}"${img}>
       <div class="wc-bg"></div>${corners}
       <div class="wc-frame">
         <div class="wc-corner tl"></div><div class="wc-corner tr"></div><div class="wc-corner bl"></div><div class="wc-corner br"></div>
-        <div class="wc-in">${mus ? musHTML(c, orn) : `
+        <div class="wc-in">${mus ? musHTML(c, orn, t, ed) : `
           ${c.headline ? `<div class="wc-headline">${nl(c.headline)}</div>` : ''}
           <div class="wc-orn">${orn}</div>
           ${c.blessing ? `<div class="wc-bless"><small>With the blessings of</small>${nl(c.blessing)}</div>` : ''}
@@ -206,7 +323,16 @@
     </div>`;
   }
 
-  function render(el, data) { if (el) el.innerHTML = html(data); }
+  function render(el, data) { if (el) { el.innerHTML = html(data); fit(el); } }
+  /** Long wording (Urdu, many elders, long names): shrink the Muslim card's text just enough to fit the card. */
+  function fit(root) {
+    if (!root) return;
+    root.querySelectorAll('.wc-mus .wc-in > .wcm').forEach(m => {
+      m.style.zoom = '';
+      const box = m.parentElement, need = m.scrollHeight, have = box.clientHeight;
+      if (have && need > have) m.style.zoom = Math.max(.6, (have / need) * .98).toFixed(3);
+    });
+  }
 
   /* ---------- Smart wording ---------- */
   const B = c => c.bride || 'the bride', G = c => c.groom || 'the groom';
@@ -278,5 +404,5 @@
     };
   }
 
-  root.WCard = { html, render, suggest, roses, rosesURL, WORDING, fmtDate, fmtTime, esc, hijri, dparts, t12, noRel };
+  root.WCard = { html, render, suggest, roses, rosesURL, WORDING, fmtDate, fmtTime, esc, hijri, dparts, t12, noRel, invContent, LBL, urd, fit };
 })(window);

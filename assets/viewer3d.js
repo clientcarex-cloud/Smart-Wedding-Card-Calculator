@@ -19,6 +19,8 @@
     lotus:    { bg: '#fff1df', bg2: '#ffd9ae', ink: '#8a3412', foil: 'copper', motif: 'ornate' },
     peacock:  { bg: '#0f6b73', bg2: '#073a40', ink: '#f6d27a', foil: 'gold', motif: 'jaali' },
     ivory:    { bg: '#fdfaf3', bg2: '#efe6d3', ink: '#3d3a35', foil: 'gold', motif: 'minimal' },
+    noor:     { bg: '#f7f1e5', bg2: '#ebe0cc', ink: '#6b4430', foil: 'copper', motif: 'roses', petal: '#fbf8f1', petal2: '#efe6d6', leaf: '#e6dccb' },
+    gulab:    { bg: '#e6eedf', bg2: '#d3e0c9', ink: '#8c1d3a', foil: 'gold', motif: 'roses', petal: '#ffffff', petal2: '#eef1e4', leaf: '#cdd9bf' },
   };
   const FOIL = {
     gold:   'linear-gradient(115deg,#8a6420 0%,#e9c873 22%,#fff1c2 32%,#c79a3e 46%,#f4dc95 62%,#9c7429 80%,#e8c977 100%)',

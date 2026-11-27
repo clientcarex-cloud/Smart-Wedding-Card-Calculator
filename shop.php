@@ -161,7 +161,7 @@ site_nav('shop');
   </section>
   <footer class="foot">Made with 💖 · <?= e(SITE_BRAND) ?></footer>
 </main>
-<script src="assets/cards.js?v=3"></script>
-<script src="assets/viewer3d.js?v=1"></script>
+<script src="assets/cards.js?v=4"></script>
+<script src="assets/viewer3d.js?v=2"></script>
 <script>document.querySelectorAll('[data-v3thumb]').forEach(el => WView.thumb(el, JSON.parse(el.dataset.v3thumb)));</script>
 <?php page_foot();

@@ -85,7 +85,7 @@
   /* ---------- Hijri date follows the Gregorian date (with a ±1 day fix for local moon sighting) ---------- */
   function autoHijri(k) {
     const f = inv[k];
-    f.hijri = f.date ? WCard.hijri(f.date, f.hoff) : '';
+    f.hijri = f.date ? WCard.hijri(f.date, f.hoff, inv.lang) : '';
     const el = $(`[data-i="${k}.hijri"]`, form); if (el) el.value = f.hijri;
   }
   form.addEventListener('click', e => {
@@ -129,20 +129,7 @@
 
   /* ---------- content for the card renderer, orders and the 3D viewer ---------- */
   function build() {
-    const b = inv.side === 'bride', strip = WCard.noRel;
-    const ev = (name, f) => ({ name, date: f.date, time: f.dinner, venue: f.venue || f.dvenue, address: f.address || f.daddress });
-    const evs = [];
-    if (inv.nikah.date || inv.nikah.venue) evs.push(ev('Nikah', inv.nikah));
-    if (inv.valima.date || inv.valima.venue) evs.push(ev('Valima', inv.valima));
-    if (!b) evs.reverse();
-    content = Object.assign(content, {
-      inv: JSON.parse(JSON.stringify(inv)),
-      headline: inv.top, hosts: inv.hosts, intro: [inv.invite, inv.title, inv.relation].filter(Boolean).join(' '),
-      bride: inv.bride, groom: inv.groom,
-      bride_family: inv.bride_parent ? 'D/o ' + strip(inv.bride_parent) : '',
-      groom_family: inv.groom_parent ? 'S/o ' + strip(inv.groom_parent) : '',
-      blessing: inv.guardians.replace(/\n+/g, ' '), message: '', events: evs, closing: inv.closing, rsvp: inv.rsvp,
-    });
+    content = WCard.invContent(inv, content);
     return content;
   }
 
@@ -180,7 +167,7 @@
   $$('[data-preview-open]').forEach(b => b.addEventListener('click', () => document.body.classList.add('show-preview')));
   $$('[data-preview-close]').forEach(b => b.addEventListener('click', () => document.body.classList.remove('show-preview')));
 
-  for (const k of ['nikah', 'valima']) if (inv[k].date && !inv[k].hijri) inv[k].hijri = WCard.hijri(inv[k].date, inv[k].hoff);
+  for (const k of ['nikah', 'valima']) if (inv[k].date && !inv[k].hijri) inv[k].hijri = WCard.hijri(inv[k].date, inv[k].hoff, inv.lang);
   fill(); applySide();
   build(); lastSent = cfg.saveUrl && content.inv ? JSON.stringify(content) : '';
   update();
