@@ -5,7 +5,8 @@
   let EV = B.events;                         // [{key,label,emoji,cls,custom}] — built-in + this list's own
   // A function counts the group's cards only when at least 1 guest is invited (0 = no card needed)
   const inv = (g, k) => !!g[k + '_on'] && g[k + '_count'] > 0;
-  const cardsOf = g => Math.max(1, g.cards | 0);   // cards one group needs (default 1)
+  const cardsOf = g => Math.max(0, g.cards == null ? 1 : g.cards | 0);   // printed cards one group needs (0 = sent online)
+  const isOnline = g => cardsOf(g) === 0;
   let CATS = B.categories || [];             // [{k,l,e}] in the list's order
   const catOf = g => (g.cat && CATS.some(c => c.k === g.cat) ? g.cat : '');
   const catIdx = k => { const i = CATS.findIndex(c => c.k === k); return i < 0 ? 1e6 : i; };
@@ -163,11 +164,12 @@
   /* ---------------- Stats ---------------- */
   function stats(arr) {
     arr = arr || S.groups;
-    const s = { cards: 0, groups: arr.length, members: 0 };
+    const s = { cards: 0, groups: arr.length, members: 0, online: 0 };
     EV.forEach(e => (s[e.key] = { cards: 0, guests: 0 }));
     for (const g of arr) {
       s.members += g.members;
       s.cards += cardsOf(g);
+      if (isOnline(g)) s.online++;
       for (const e of EV) if (g[e.key + '_on']) { s[e.key].guests += g[e.key + '_count']; if (inv(g, e.key)) s[e.key].cards += cardsOf(g); }
     }
     return s;
@@ -176,7 +178,9 @@
     const s = stats();
     $('#sCards').textContent = s.cards;
     $('#sMembers').textContent = s.members;
-    $('#sNote').textContent = s.cards === s.groups ? '1 member group = 1 card' : `${s.groups} member group${s.groups === 1 ? '' : 's'} · some need more cards`;
+    const extra = S.groups.some(g => cardsOf(g) > 1);
+    $('#sNote').textContent = !s.online && !extra ? '1 member group = 1 card'
+      : `${s.groups} member group${s.groups === 1 ? '' : 's'}${extra ? ' · some need more cards' : ''}${s.online ? ` · 📱 ${s.online} sent online (no card)` : ''}`;
     $('#evTiles').innerHTML = EV.map(e => `
       <article class="ev-tile ${e.cls}">
         <div class="ev-head"><span>${e.emoji}</span>${esc(e.label)}</div>
@@ -231,7 +235,7 @@
       : `<span class="b off" title="${esc(e.label)}: No">–</span>`).join('');
     return `<div class="grow${sel.has(g.id) ? ' sel' : ''}${flash ? ' flash' : ''}" data-id="${g.id}">
       ${drag ? '<span class="drag" data-drag title="Drag to move" aria-label="Drag to move">⠿</span>' : ''}<span class="ck"></span>
-      <div class="g-main"><b>${esc(g.name)}</b><small>👥 ${g.members}${cardsOf(g) > 1 ? ` · 💌 ${cardsOf(g)}` : ''}</small></div>
+      <div class="g-main"><b>${esc(g.name)}</b><small>👥 ${g.members}${isOnline(g) ? ' · 📱 Online' : cardsOf(g) > 1 ? ` · 💌 ${cardsOf(g)}` : ''}</small></div>
       <div class="g-ev">${badges}</div>
     </div>`;
   }
@@ -287,7 +291,7 @@
       </div>
       <div class="grow gtotal gtotal-cards">
         <span class="ck"></span>
-        <div class="g-main"><b>💌 ${all ? 'Total' : 'Total (shown)'} cards</b><small>${s.cards} card${s.cards === 1 ? '' : 's'} · ${s.groups} group${s.groups === 1 ? '' : 's'} · 0 guests = no card</small></div>
+        <div class="g-main"><b>💌 ${all ? 'Total' : 'Total (shown)'} cards</b><small>${s.cards} card${s.cards === 1 ? '' : 's'} · ${s.groups} group${s.groups === 1 ? '' : 's'}${s.online ? ` · 📱 ${s.online} online` : ''} · 0 guests = no card</small></div>
         <div class="g-ev">${EV.map(e => `<span class="b tot-c" title="${esc(e.label)}: ${s[e.key].cards} cards">${s[e.key].cards}</span>`).join('')}</div>
       </div>`;
   }
@@ -303,14 +307,15 @@
       const items = arr.filter(y => catOf(y) === lastCat);
       return `<tr class="cat-tr"><td colspan="${ncol}">${esc(catLabel(lastCat))} <small>· ${items.length} group${items.length === 1 ? '' : 's'} · ${items.reduce((t, y) => t + y.members, 0)} members</small></td></tr>`;
     };
-    const cell = (g, k) => x ? (g[k + '_on'] ? `<td class="num">${g[k + '_count']}</td>` : '<td class="num no">–</td>')
-      : g[k + '_on'] ? `<td class="yes">Yes (${g[k + '_count']})</td>` : '<td class="no">No</td>';
-    $('#tableView').innerHTML = `<table class="gtable${x ? ' xls' : ''}"><thead><tr>${x ? '<th class="num">#</th>' : ''}${colCat ? '<th>Category</th>' : ''}<th>Member Group Name</th><th${x ? ' class="num"' : ''}>Members</th><th class="num">Cards</th>${EV.map(e => `<th${x ? ' class="num"' : ''}>${x ? '' : e.emoji + ' '}${esc(e.label)}</th>`).join('')}</tr></thead>
-      <tbody>${arr.map((g, i) => `${sect(g)}<tr data-id="${g.id}">${x ? `<td class="num">${i + 1}</td>` : ''}${colCat ? `<td>${esc(catOf(g) ? catLabel(catOf(g)) : '–')}</td>` : ''}<td><b>${esc(g.name)}</b></td><td${x ? ' class="num"' : ''}>${g.members}</td><td class="num">${cardsOf(g)}</td>${EV.map(e => cell(g, e.key)).join('')}</tr>`).join('')}</tbody>
+    // Yes (0) = invited but no guests → no card, shown grey like "No"
+    const cell = (g, k) => x ? (g[k + '_on'] ? `<td class="num${g[k + '_count'] ? '' : ' zero'}">${g[k + '_count']}</td>` : '<td class="num no">–</td>')
+      : g[k + '_on'] ? `<td class="yes${g[k + '_count'] ? '' : ' zero'}">Yes (${g[k + '_count']})</td>` : '<td class="no">No</td>';
+    $('#tableView').innerHTML = `<table class="gtable${x ? ' xls' : ''}${EV.length > 6 ? ' many' : ''}"><thead><tr>${x ? '<th class="num">#</th>' : ''}${colCat ? '<th>Category</th>' : ''}<th>Member Group Name</th><th${x ? ' class="num"' : ''}>Members</th><th class="num">Cards</th>${EV.map(e => `<th${x ? ' class="num"' : ''}>${x ? '' : e.emoji + ' '}${esc(e.label)}</th>`).join('')}</tr></thead>
+      <tbody>${arr.map((g, i) => `${sect(g)}<tr data-id="${g.id}">${x ? `<td class="num">${i + 1}</td>` : ''}${colCat ? `<td>${esc(catOf(g) ? catLabel(catOf(g)) : '–')}</td>` : ''}<td><b>${esc(g.name)}</b></td><td${x ? ' class="num"' : ''}>${g.members}</td><td class="num">${isOnline(g) ? '📱 Online' : cardsOf(g)}</td>${EV.map(e => cell(g, e.key)).join('')}</tr>`).join('')}</tbody>
       <tfoot>${x
         ? `<tr><td></td>${colCat ? '<td></td>' : ''}<td>Total guests</td><td class="num">${s.members}</td><td></td>${EV.map(e => `<td class="num">${s[e.key].guests}</td>`).join('')}</tr>
-           <tr><td></td>${colCat ? '<td></td>' : ''}<td>Total cards (${s.groups} groups)</td><td></td><td class="num">${s.cards}</td>${EV.map(e => `<td class="num">${s[e.key].cards}</td>`).join('')}</tr>`
-        : `<tr>${colCat ? '<td></td>' : ''}<td>💳 ${s.cards} Cards</td><td>${s.members}</td><td class="num">${s.cards}</td>${EV.map(e => `<td>${s[e.key].cards} cards<br><small>${s[e.key].guests} guests</small></td>`).join('')}</tr>`}</tfoot></table>`;
+           <tr><td></td>${colCat ? '<td></td>' : ''}<td>Total cards (${s.groups} groups${s.online ? `, ${s.online} online` : ''})</td><td></td><td class="num">${s.cards}</td>${EV.map(e => `<td class="num">${s[e.key].cards}</td>`).join('')}</tr>`
+        : `<tr>${colCat ? '<td></td>' : ''}<td>💳 ${s.cards} Cards${s.online ? `<br><small>📱 ${s.online} online</small>` : ''}</td><td>${s.members}</td><td class="num">${s.cards}</td>${EV.map(e => `<td>${s[e.key].cards} cards<br><small>${s[e.key].guests} guests</small></td>`).join('')}</tr>`}</tfoot></table>`;
   }
 
   $('#viewToggle').addEventListener('click', () => {
@@ -408,7 +413,16 @@
   }
 
   const members = () => Math.max(1, parseInt(fMembers.value, 10) || 1);
-  const cards = () => clamp(parseInt(fCards.value, 10) || 1, 1, 1000);
+  // Cards: 1…1000 printed, 0 = invitation sent online (shown as "Online")
+  const cards = () => {
+    const v = fCards.value.trim(), n = parseInt(v, 10);
+    return isNaN(n) ? (/^(o|no|0)/i.test(v) ? 0 : 1) : clamp(n, 0, 1000);
+  };
+  function showCards() {
+    const n = cards();
+    fCards.value = n ? n : 'Online';
+    $('#cardsRow').classList.toggle('is-off', !n);
+  }
   const gMsg = (t, type) => { const m = $('#gMsg'); m.textContent = t || ''; m.className = 'form-msg ' + (type || ''); };
   const curId = () => +$('#f_id').value;
 
@@ -439,6 +453,7 @@
     fName.value = g ? g.name : '';
     fMembers.value = lastMembers = g ? g.members : 1;
     fCards.value = g ? cardsOf(g) : 1;
+    showCards();
     // new group: the category being viewed, else the one used last
     const lastCat = store.get('swcc-cat') || '';
     $('#f_cat').value = g ? catOf(g) : catF !== 'all' && catF !== '_none' ? catF : CATS.some(c => c.k === lastCat) ? lastCat : '';
@@ -481,7 +496,7 @@
   $$('[data-stepper]').forEach(st => {
     const input = st.querySelector('input');
     st.querySelectorAll('[data-step]').forEach(btn => btn.addEventListener('click', () => {
-      input.value = clamp((parseInt(input.value, 10) || 0) + +btn.dataset.step, 1, +(st.dataset.max || 100000));
+      input.value = clamp((parseInt(input.value, 10) || 0) + +btn.dataset.step, +(st.dataset.min || 1), +(st.dataset.max || 100000));
       input.dispatchEvent(new Event('input', { bubbles: true }));
     }));
   });
@@ -491,7 +506,14 @@
     EV.forEach(e => { const s = evState[e.key]; if (s.on) setEv(e.key, true, s.count === lastMembers ? m : s.count); });
     lastMembers = m;
   });
-  fCards.addEventListener('change', () => (fCards.value = cards()));
+  fCards.addEventListener('change', showCards);
+  fCards.addEventListener('input', () => { if (document.activeElement !== fCards) showCards(); });   // +/- buttons
+  fCards.addEventListener('focus', () => { if (!cards()) fCards.value = ''; });
+  fCards.addEventListener('blur', showCards);
+  $('#cardsToggle').addEventListener('click', () => {                 // tap "Cards": printed ↔ Online
+    fCards.value = cards() ? 0 : 1; showCards();
+    fCards.dispatchEvent(new Event('input', { bubbles: true }));
+  });
 
   // Function counters
   $('#evRows').addEventListener('click', e => {
@@ -661,7 +683,7 @@
     $('#ldName').textContent = d.name;
     mark($('.ld-name'), ldPrev && ldPrev.name !== d.name);
     $('#ldMembers').textContent = d.members;
-    $('#ldCards').textContent = Math.max(1, d.cards | 0);
+    $('#ldCards').textContent = (d.cards | 0) > 0 ? d.cards | 0 : '📱 Online';
     mark($('#ldCardsRow'), ldPrev && ldPrev.cards !== d.cards);
     $('#ldCat').textContent = catLabel(d.cat || '');
     mark($('#ldCatRow'), ldPrev && ldPrev.cat !== d.cat);
@@ -826,7 +848,7 @@
   });
   $('#shareBtn').addEventListener('click', async () => {
     const s = stats();
-    let text = `💌 ${S.wedding.name}\n\n💳 Total Cards: ${s.cards}\n👥 Total Members: ${s.members}\n\n`;
+    let text = `💌 ${S.wedding.name}\n\n💳 Total Cards: ${s.cards}${s.online ? `\n📱 Sent online: ${s.online} group${s.online === 1 ? '' : 's'}` : ''}\n👥 Total Members: ${s.members}\n\n`;
     EV.forEach(e => (text += `${e.emoji} ${e.label}: ${s[e.key].cards} cards · ${s[e.key].guests} guests\n`));
     if (CATS.length) {
       text += '\n';

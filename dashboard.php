@@ -158,11 +158,11 @@ page_head($w['name'] . ' · ' . APP_NAME, 'app-page');
         <button type="button" data-step="1" aria-label="More">+</button>
       </div>
     </div>
-    <div class="row">
-      <div class="row-name"><span>💌</span>Cards</div>
-      <div class="stepper" data-stepper data-max="1000">
+    <div class="row cards-row" id="cardsRow">
+      <button type="button" class="row-name ev-name" id="cardsToggle" title="Tap: Card ↔ Online"><span>💌</span>Cards</button>
+      <div class="stepper" data-stepper data-min="0" data-max="1000">
         <button type="button" data-step="-1" aria-label="Fewer cards">−</button>
-        <input type="number" id="f_cards" value="1" min="1" max="1000" inputmode="numeric" aria-label="Cards for this group">
+        <input type="text" id="f_cards" value="1" inputmode="numeric" autocomplete="off" class="cards-val" aria-label="Cards for this group (0 = sent online)">
         <button type="button" data-step="1" aria-label="More cards">+</button>
       </div>
     </div>
@@ -177,7 +177,7 @@ page_head($w['name'] . ' · ' . APP_NAME, 'app-page');
       <button class="btn btn-primary" type="submit" value="next" id="btnNext">Save &amp; Next ➜</button>
     </div>
     <div class="g-foot">
-      <span class="muted small">Tap a function name: All ↔ No</span>
+      <span class="muted small">Tap a function name: All ↔ No · Cards below 1 = 📱 Online</span>
     </div>
   </form>
 </div>
@@ -372,6 +372,6 @@ page_head($w['name'] . ' · ' . APP_NAME, 'app-page');
 
 <script>window.BOOT = <?= json_encode($boot, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="assets/dashboard.js?v=9"></script>
+<script src="assets/dashboard.js?v=11"></script>
 </body>
 </html>

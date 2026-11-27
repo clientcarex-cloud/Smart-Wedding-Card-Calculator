@@ -665,3 +665,32 @@ body.can-live:not(.can-edit) .dock { grid-template-columns: 1fr; justify-items: 
   .gtable.xls tr.cat-tr td { background: #f7f7f7 !important; color: #000; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .gtable.xls tr.cat-tr small { color: #444; }
 }
+
+/* Cards row: below 1 = invitation sent online (no printed card) */
+.cards-val { width: 64px; border: 0; outline: 0; text-align: center; font-weight: 700; font-size: 1rem; background: transparent; padding: 0; }
+.cards-row.is-off { background: #fbf8f9; }
+.cards-row.is-off .row-name { color: var(--muted); }
+.cards-row.is-off .cards-val { color: #b9a6ae; font-weight: 600; }
+
+/* Yes (0): invited but no guests → no card needed, so grey like "No" */
+.gtable td.yes.zero { color: #b9a6ae; font-weight: 500; }
+
+/* Print (default design): the whole table fits the page width — no cut-off columns */
+@media print {
+  @page { margin: 10mm 8mm; }
+  .app { max-width: none !important; padding: 0 !important; }
+  #tableView.table-wrap { overflow: visible !important; border: 1px solid #ddd; border-radius: 8px; }
+  .gtable { min-width: 0 !important; width: 100%; table-layout: auto; font-size: 8.5pt; }
+  .gtable th, .gtable td { padding: 4px 6px; }
+  .gtable thead th { font-size: 8pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .gtable td:has(> b) { white-space: normal; }           /* long group names wrap instead of widening the table */
+  .gtable tfoot td, .gtable tr.cat-tr td { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .gtable thead { display: table-header-group; }          /* header repeats on every page */
+  .gtable tfoot { display: table-row-group; }             /* totals once, at the end */
+  .gtable tr { page-break-inside: avoid; break-inside: avoid; }
+  .gtable.xls td.zero { color: #999; }
+}
+@media print {
+  .gtable.many { font-size: 7.5pt; }                      /* 7+ functions: a bit smaller so it still fits */
+  .gtable.many th, .gtable.many td { padding: 3px 4px; }
+}

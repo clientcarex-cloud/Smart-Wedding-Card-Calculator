@@ -37,19 +37,21 @@ foreach ($groups as $i => $g) {
     foreach (array_keys($EV) as $k) {
         $row[] = $rows[$i]["{$k}_on"] ? 'Yes (' . $rows[$i]["{$k}_count"] . ')' : 'No';
     }
-    $row[] = max(1, (int)$g['cards']);
+    $row[] = (int)$g['cards'] > 0 ? (int)$g['cards'] : 'Online';
     fputcsv($out, $row, ',', '"', '');
     $tot['members'] += (int)$g['members'];
 }
 
 $foot = ['', 'TOTAL', $tot['members']];
 foreach (array_keys($EV) as $k) {
-    // a function with 0 guests does not need a card
+    // a function with 0 guests, or a group sent online, does not need a card
     $cards = 0;
-    foreach ($rows as $i => $r) if ($r["{$k}_on"] && $r["{$k}_count"] > 0) $cards += max(1, (int)$groups[$i]['cards']);
+    foreach ($rows as $i => $r) if ($r["{$k}_on"] && $r["{$k}_count"] > 0) $cards += max(0, (int)$groups[$i]['cards']);
     $guests = array_sum(array_map(fn($r) => $r["{$k}_count"], $rows));
     $foot[] = "$cards cards / $guests guests";
 }
-$foot[] = array_sum(array_map(fn($g) => max(1, (int)$g['cards']), $groups));
+$online = count(array_filter($groups, fn($g) => (int)$g['cards'] < 1));
+$printed = array_sum(array_map(fn($g) => max(0, (int)$g['cards']), $groups));
+$foot[] = $online ? "$printed (+ $online online)" : $printed;
 fputcsv($out, $foot, ',', '"', '');
 fclose($out);
